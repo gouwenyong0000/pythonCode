@@ -2,20 +2,22 @@
 
 适合已有 Java 项目经验、想快速读写 Python 的开发者。示例使用 Python 3.10+ 和标准库。每个 Python 代码块都能单独运行，`assert` 给出预期结果，断言通过时本身没有输出。部分案例会打印日志或测试报告。实际业务校验用 `raise`，因为优化模式可以移除断言。
 
-**阅读路线**　第一次读，建议先看第 2 节的对象绑定、第 6 节的容器和第 8 节的函数，再用第 10 节的 CSV 案例串起来。章节编号与原笔记一致，保留课堂题目，压缩安装截图、术语表和重复语法练习。
+**阅读路线**　先读第 2 章的对象绑定、第 6 章的容器和第 8 章的函数，再用 10.4 的 CSV 导入串起数据转换、异常处理和文件读写。附录 A 提供可独立运行的脚本模板。
 
 | 从 Java 带来的问题 | Python 中先看什么 | 位置 |
 |---|---|---|
 | 运行时用的是哪套依赖？ | 解释器、虚拟环境、模块缓存 | 1、9 |
 | 为什么改了另一个变量？ | 名称绑定、浅拷贝、可变默认值 | 2、6、8.1 |
 | 为什么 0 变成了默认值？ | 真值、短路返回值、缺失键 | 3、6 |
-| Stream 遍历完还能用吗？ | 可迭代对象、迭代器、生成器 | 5、6 |
+| 如何读懂嵌套循环和推导式？ | 过滤、映射、二维列表 | 6.4、6.7 |
 | 如何保存状态、给函数统一加日志？ | 闭包、装饰器、包装顺序 | 8.2～8.6 |
 | 如何处理坏数据和资源释放？ | 异常链、上下文管理器 | 7、10 |
 | DTO、接口、工厂方法怎么写？ | dataclass、Protocol、classmethod | 11 |
-| 想练习嵌套循环、二分查找、哈希表和栈？ | 九九乘法表、首个达标位置、两数之和、括号匹配 | 5.5～5.6、6.7～6.8 |
+| 为什么第二次遍历没有结果？ | 迭代器耗尽、生成器与分批读取 | 5.3、附录 A.4 |
 | 如何排查数据错误、验证边界？ | 断点、异常链、表驱动测试 | 7.4、附录 A.6 |
 | 如何写一个可重复使用的脚本？ | 参数与退出码、日志计时、配置、批处理、文件扫描 | 附录 A.1～A.5 |
+
+**配套材料**　[尚硅谷旧课](../01-尚硅谷-代码-笔记/) · [Python 入门笔记](../python%20入门/pyhon入门.md) · [原始练习源码](../python%20入门/code/)
 
 ## 1　初识 Python ｜ 先确认解释器
 
@@ -87,6 +89,22 @@ assert result is None
 
 Java 的 `println` 默认换行，Python 用 `end=""` 可以取消换行。需要拼接文本时先用 f 字符串生成结果，避免把 print 的返回值当成文本。
 
+### 1.5　Windows 命令行与环境变量
+
+终端先通过 PATH 查找解释器，解释器再通过模块搜索路径加载依赖。排查环境问题时，分开检查这两步。
+
+| 排查的问题 | PowerShell 写法 | 如何读结果 |
+|---|---|---|
+| 当前目录下有什么文件？ | `Get-Location`、`Get-ChildItem -Force` | 对应 CMD 的 `cd`、`dir /a` |
+| 如何进入带空格的目录？ | `Set-Location -LiteralPath '.\python 入门'` | 单引号保留路径中的空格，`..` 表示上级目录 |
+| 输入 python 会启动谁？ | `Get-Command python -All` | 检查命令解析结果，再用 `sys.executable` 确认实际进程 |
+| 系统从哪些目录找可执行文件？ | `$env:Path -split ';'` | Windows 的 PATH 通常用分号分隔，目录顺序影响查找 |
+| Python 从哪里找模块？ | `python -c "import sys; print(sys.path)"` | 导入查找位置与可执行文件搜索路径用途不同 |
+
+**环境变量**是进程可读取的键值配置。子进程通常继承启动时父进程的环境。导入 `os` 后，`os.environ.get("DATA_DIR", "data")` 在变量缺失时返回默认目录。
+
+相对路径从进程当前工作目录解析。即使通过绝对路径启动另一个目录里的脚本，通常也不会自动切换工作目录。脚本旁的资源目录可写成 `Path(__file__).resolve().parent / "data"`。
+
 ## 2　变量与简单类型 ｜ 名称绑定到对象
 
 ### 2.1　变量、对象与类型标注
@@ -145,9 +163,9 @@ assert (int(-2.9), floor(-2.9), ceil(-2.9)) == (-2, -3, -2)
 assert isclose(0.1 + 0.2, 0.3)
 ```
 
-### 2.3　案例 · 超市买苹果，返 5 元
+### 2.3　金额计算与舍入规则
 
-原题单价 10.5，重量 7.5。类比 Java 的 BigDecimal，用十进制字符串构造金额。这里约定在结算时按分舍入，恰好一半时向远离零的方向舍入。
+单价 10.5 元，重量 7.5，结算时减 5 元。类似 Java 的 BigDecimal，用十进制字符串构造金额，再按分舍入。
 
 ```python
 from decimal import Decimal, ROUND_HALF_UP
@@ -175,15 +193,7 @@ assert round(2.5) == 2 and round(3.5) == 4
 | `s.replace(old, new)` | 返回替换后的文本，原值不变 | `"aa".replace("a", "b")` → `"bb"` |
 | `s.encode(编码)`、`data.decode(编码)` | 文本编码成字节，字节按对应编码解码成文本 | UTF-8 下 `"中文"` 长度为 2，编码后长度为 6 |
 
-```python
-s = "中文"
-data = s.encode("utf-8")
-assert len(s) == 2 and len(data) == 6
-assert data.decode("utf-8") == s
-assert s.replace("文", "国") == "中国" and s == "中文"
-```
-
-### 2.5　案例 · 拆分键值对并提取字段
+### 2.5　拆分文本与解包
 
 ```python
 line = "  name=小林,Python,Java  "
@@ -191,11 +201,51 @@ key, sep, value = line.strip().partition("=")
 assert sep and key == "name"
 name, *skills = value.split(",")
 assert "/".join(skills) == "Python/Java"
-assert skills[0][:2] == "Py" and name[::-1] == "林小"
-assert "report.csv".removesuffix(".csv") == "report"
+assert name == "小林" and skills == ["Python", "Java"]
+
 ```
 
 切片 `s[start:stop:step]` 左闭右开，`s[-1]` 取末项。索引越界抛异常，切片会截到可用范围。`split()` 合并连续空白，`split(",")` 保留相邻逗号间的空字段。`strip("ab")` 从两端移除属于字符集合的字符，精确删除前缀用 `removeprefix`。查找失败时 `find` 返回 -1，`index` 抛 `ValueError`，仅判断存在用 `in`。
+
+### 2.6　字面量、对象身份与进制
+
+**字面量**是直接写入源码的值，例如 `123`、`0xff`、`"abc"`、`True`。对象身份由 `id(x)` 表示，在对象存活期间唯一且稳定。课件里的十六进制地址是示意，代码中用 `is` 比较身份。对象被回收后，旧 id 可能被其他对象复用。
+
+**进制**决定数字如何书写。同一整数的二进制、八进制和十六进制写法可混合计算。1 字节等于 8 位，十六进制的一位正好对应 4 个二进制位。Unicode 为字符分配码点，UTF-8 规定如何把码点编码成字节。
+
+```python
+assert 0b1111_1111 == 0o377 == 255 == 0xff
+assert f"{10:08b}" == "00001010"
+assert f"{255:02X}" == "FF"
+assert ord("中") == 0x4E2D and chr(0x4E2D) == "中"
+assert "中".encode("utf-8").hex() == "e4b8ad"
+```
+
+数字字面量中的下划线用于分组，`1_000_000` 等于一百万。除了 int 和 float，Python 还内置复数 complex，用 j 表示虚部。令 `z = 3 + 4j`，则 `z.real` 为 3.0，`z.imag` 为 4.0，`abs(z)` 为 5.0。复数没有默认的大小排序，按模排序可指定 `key=abs`。
+
+### 2.7　读懂旧式字符串格式与常用数值函数
+
+| 写法 | 语义与边界 |
+|---|---|
+| `"\n"`、`"\t"`、`"\\"` | 一个换行、一个制表符、一个反斜杠。`r"\n"` 保留两个普通字符 |
+| `"%s 得分 %.2f" % (name, score)` | 按位置填入文本和浮点数，`%d` 格式化整数，`%%` 输出百分号 |
+| `"%6.3s" % "abcdef"` | 最多取 3 个字符，字段至少宽 6，得到 `"   abc"` |
+| `"{:>6}".format(name)`、`f"{name:>6}"` | 右对齐，`<` 左对齐，`^` 居中 |
+| `s.lower()`、`s.upper()`、`s.casefold()` | 返回新字符串。忽略大小写比较可用 casefold |
+| `s.isupper()`、`s.islower()` | 至少有一个有大小写的字符，且这些字符全符合条件。`"A1".isupper()` 为真 |
+| `abs(x)`、`math.sqrt(x)` | 绝对值、实数平方根。负数传给 sqrt 抛 ValueError |
+
+```python
+import math
+
+assert ("%.2f" % 2.5) == "{:.2f}".format(2.5) == f"{2.5:.2f}"
+assert "JaVa".casefold() == "java"
+assert type(pow(2, 5)) is int and type(math.pow(2, 5)) is float
+assert pow(2, 5, 7) == 4           # 等价于 (2 ** 5) % 7
+assert math.sqrt(64) == 8.0
+```
+
+原课数字示例中 `from math import *` 会让同名的 math.pow 遮住内置 pow。显式写 `import math` 能保留两种调用方式。
 
 ## 3　运算符与表达式 ｜ 语法、求值顺序与返回值
 
@@ -433,22 +483,7 @@ assert [grade(x) for x in (0, 59, 60, 89, 90, 100)] == [
 
 当 score 为 90 时，两个下限条件都为真。若先写 `score >= 60`，90 分就会提前落入“及格”。若希望同时打上“已通过”和“优秀”两个标签，应分别用两个 if 收集结果。
 
-### 4.3　组合条件与短路
-
-**案例 · 闰年与年内序号**。能被 100 整除的年份需要再检查 400。日期运算交给标准库，避免手写月份表时漏掉闰日。
-
-```python
-from datetime import date
-
-def is_leap(year):
-    return year % 400 == 0 or (year % 4 == 0 and year % 100 != 0)
-
-assert not is_leap(1900) and is_leap(2000) and is_leap(2024)
-d = date.fromisoformat("2024-02-25")
-assert (d - date(d.year, 1, 1)).days + 1 == 56
-```
-
-### 4.4　结构化模式匹配
+### 4.3　结构化模式匹配
 
 **模式**描述数据应具备的形状，并可从中绑定变量。`match 表达式:` 先计算一次待匹配对象，下面依次写 `case 模式 if 守卫条件:`。模式成功后才计算可选的守卫，守卫为假就尝试下一项。没有命中且没有兜底时，整个语句结束。
 
@@ -527,28 +562,7 @@ assert first_failed([], []) == "无人不及格"
 
 `else` 与 for 对齐，表示“找完整个序列都没有 break”。`zip(strict=True)` 在取值时才检测长度，提前 break 可能使末尾的长度差异未被发现。必须预先验证两个列表等长时，先比较 len。
 
-### 5.3　案例 · 用循环判断质数
-
-若 n 有非平凡因数，至少一个不超过 √n。`isqrt` 精确取整数平方根，右端加 1 才能检测 49 的因数 7。
-
-```python
-from math import isqrt
-
-def is_prime(n):
-    if n < 2:
-        return False
-    for divisor in range(2, isqrt(n) + 1):
-        if n % divisor == 0:
-            break
-    else:
-        return True
-    return False
-
-assert [n for n in range(12) if is_prime(n)] == [2, 3, 5, 7, 11]
-assert not is_prime(49)
-```
-
-### 5.4　可迭代对象、迭代器与生成器
+### 5.3　可迭代对象、迭代器与生成器
 
 | 概念 | 语法与返回值 | 生命周期 |
 |---|---|---|
@@ -574,51 +588,7 @@ assert sum(factorials(4)) == 33
 
 生成器和 Stream 都要留意一次性消费。再次遍历已耗尽的生成器只会得到空结果。要多次使用，可重新创建或在数据量可控时转为列表。
 
-### 5.5　经典案例 · 九九乘法表与嵌套循环
-
-**嵌套循环**让外层每前进一步，内层都重新遍历一次。生成下三角乘法表时，外层决定第几行，内层的上限由当前行号决定。
-
-```python
-def multiplication_table(n=9):
-    rows = []
-    for i in range(1, n + 1):
-        cells = []
-        for j in range(1, i + 1):
-            cells.append(f"{j}×{i}={i * j}")
-        rows.append("  ".join(cells))
-    return rows
-
-rows = multiplication_table()
-assert rows[2] == "1×3=3  2×3=6  3×3=9"
-assert len(rows) == 9 and rows[-1].endswith("9×9=81")
-assert multiplication_table(0) == []
-```
-
-要显示整张表，用 `print(*rows, sep="\n")`。把 cells 放到外层循环之前会使上一行的内容累积到下一行。这里共计算 `1 + 2 + … + 9 = 45` 个乘积。内层的 break 只退出当前行的循环。
-
-### 5.6　经典案例 · 二分查找第一个不小于目标值的位置
-
-给定升序分数，找第一个达到及格线的下标。Java 的 `Arrays.binarySearch` 命中重复值时不保证返回最左位置。这里明确约定返回左边界，全部未达标时返回序列长度。
-
-```python
-from bisect import bisect_left
-
-def lower_bound(scores, target):
-    lo, hi = 0, len(scores)
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if scores[mid] < target:
-            lo = mid + 1
-        else:
-            hi = mid
-    return lo
-
-for scores in ([], [30, 50], [60, 60], [40, 60, 60, 90]):
-    assert lower_bound(scores, 60) == bisect_left(scores, 60)
-assert lower_bound([40, 60, 60, 90], 60) == 1
-```
-
-每轮保持 lo 左边的数都小于目标，hi 及其右边的数都大于或等于目标。相等时保留 mid 作为可能的答案，继续向左缩小范围。列表查找耗时 O(log n)，实际项目直接调用 `bisect_left`。要确认目标确实存在，还需检查 `i < len(scores) and scores[i] == target`。
+**嵌套循环**中，外层每取一项，内层就按自己的规则遍历。`break` 只退出最近一层。第 6.7 节用二维列表演示两层循环如何对应推导式。
 
 ## 6　组合数据类型 ｜ 按访问方式选容器
 
@@ -745,51 +715,31 @@ assert clone == [[9], [9]]         # 副本内两行仍然共享
 assert clone[0] is clone[1]
 ```
 
-### 6.7　经典案例 · 两数之和与字典索引
+### 6.7　嵌套遍历、切片赋值与容器方法
 
-从整数列表中找两个不同位置，使其和等于 target。返回一对下标，无解时返回 None。Java 中常用 HashMap 保存已遍历的值和位置，Python 用 dict 即可。
-
-```python
-def two_sum(nums: list[int], target: int) -> tuple[int, int] | None:
-    seen = {}
-    for i, value in enumerate(nums):
-        need = target - value
-        if need in seen:
-            return seen[need], i
-        seen.setdefault(value, i)
-    return None
-
-assert two_sum([2, 7, 11, 15], 9) == (0, 1)
-assert two_sum([3, 3], 6) == (0, 1)
-assert two_sum([3], 6) is None
-assert two_sum([], 6) is None
-```
-
-先查再存，保证不会把当前元素用两次。`if seen.get(need):` 会漏掉下标 0。`setdefault` 保留相同值第一次出现的位置。平均耗时 O(n)，额外空间 O(n)。
-
-### 6.8　经典案例 · 用栈检查括号匹配
-
-栈遵循后进先出。列表尾部的 `append` 和 `pop` 对应 Java Deque 的压栈和出栈。这里忽略普通字符，只检查三类括号，不解析字符串字面量或转义符。
+二维列表是“元素仍为列表的列表”。各行长度可以不同。读取行列坐标时用两层 enumerate，若只想按行展开则用两层 for 的推导式，书写顺序与普通循环一致。
 
 ```python
-def balanced(text):
-    pairs = {")": "(", "]": "[", "}": "{"}
-    stack = []
-    for ch in text:
-        if ch in "([{":
-            stack.append(ch)
-        elif ch in pairs:
-            if not stack or stack.pop() != pairs[ch]:
-                return False
-    return not stack
-
-assert balanced("f(a[0], {b})") and balanced("")
-assert not balanced("([)]")       # 数量相同但顺序错
-assert not balanced(")")          # 多出右括号
-assert not balanced("((")         # 留下左括号
+grid = [[0, 1, 2], [3, 4], [5]]
+positions = [(i, j) for i, row in enumerate(grid)
+             for j, value in enumerate(row) if value % 2 == 1]
+assert positions == [(0, 1), (1, 0), (2, 0)]
+values = [v for row in grid for v in row]
+values[1:3] = [9]                # 普通切片可以改变长度
+assert values == [0, 9, 3, 4, 5]
+values[::2] = [6, 7, 8]         # 步长不为 1 时必须逐项对应
+assert values == [6, 9, 7, 4, 8]
+del values[1::2]
+assert values == [6, 7, 8]
 ```
 
-`not stack` 为真时 or 短路，避免从空列表弹出元素。若只统计左右括号总数，就无法识别交叉嵌套。
+| 语法 | 结果与常见误区 |
+|---|---|
+| `xs.count(x)`、`xs.index(x, start, stop)` | 统计相等元素、在指定区间查首次出现的原始下标。找不到时前者返回 0，后者抛 ValueError |
+| `xs.reverse()`、`reversed(xs)` | 前者原地反转并返回 None，后者返回逆序迭代器 |
+| `d.keys()`、`d.values()`、`d.items()` | 返回动态视图，会反映后续更新。遍历时要删键可先用 `list(d)` 固定键序列 |
+| `d.popitem()`、`s.pop()` | 字典移除最后插入的键值对，集合移除任意一个元素。空容器都会抛 KeyError |
+| `a <= b`、`a < b`、`a.isdisjoint(b)` | 集合的子集、真子集、无共同元素。`frozenset` 可用于把一组可哈希元素整体作为字典键 |
 
 ## 7　异常处理 ｜ 在能处理的层次捕获
 
@@ -837,59 +787,39 @@ assert parse("无") == ["转换失败", "清理"]
 
 若传入 None，`int(None)` 触发 TypeError。当前 except 只匹配 ValueError，因此先执行 finally，再将 TypeError 交给调用方，不会执行末尾的 return。
 
-### 7.3　自定义异常与异常链
-
-**案例 · 计算器的除法分支**。在文本转换边界补充错误上下文，让调用方仍能查到原始异常。
-
-```python
-class CalculationError(Exception):
-    pass
-
-def divide(left: str, right: str) -> float:
-    try:
-        a, b = float(left), float(right)
-    except ValueError as exc:
-        raise CalculationError("操作数必须是数字") from exc
-    else:
-        if b == 0:
-            raise CalculationError("除数不能为零")
-        return a / b
-
-assert divide("9", "2") == 4.5
-try:
-    divide("x", "2")
-except CalculationError as exc:
-    assert isinstance(exc.__cause__, ValueError)
-else:
-    raise AssertionError("非法输入应抛出异常")
-```
-
 - `else` 仅在 try 正常走到末尾时执行，里面抛出的异常不会被同组 except 捕获。缩小 try 范围能避免误吞后续逻辑的错误。
 - `except` 中单写 `raise` 原样重抛。`raise ... from exc` 建立异常链。看 traceback 先读末行，再沿调用栈定位自己的代码，有异常链时回看原始原因。
 - `finally` 适合清理，避免在其中 return 覆盖原结果或压掉异常。文件等资源优先用 `with`。避免裸 `except:`，它连用户中断也会捕获。
 
-### 7.4　调试案例 · 找出批量导入中的第一条坏数据
+### 7.3　自定义异常与异常链
 
-**断点**让程序在指定位置暂停，便于查看当前变量和调用栈。先给错误补上数据来源，再用同一条输入复现。下面保留输入顺序，错误行号从 1 开始。
+**自定义异常**可以把底层转换错误翻译成业务错误。这里用 `ScoreImportError` 补上行号，并通过 `from exc` 保留原始原因。
 
 ```python
+class ScoreImportError(ValueError):
+    pass
+
 def parse_scores(lines):
     result = []
     for line_no, raw in enumerate(lines, start=1):
         try:
             result.append(int(raw.strip()))
         except ValueError as exc:
-            raise ValueError(f"第 {line_no} 行无法转成整数，原值为 {raw!r}") from exc
+            raise ScoreImportError(f"第 {line_no} 行无法转成整数，原值为 {raw!r}") from exc
     return result
 
 assert parse_scores(["0", " 90 "]) == [0, 90]
 try:
     parse_scores(["90", "  ", "75"])
-except ValueError as exc:
+except ScoreImportError as exc:
     assert "第 2 行" in str(exc) and isinstance(exc.__cause__, ValueError)
 else:
     raise AssertionError("空白行应报错")
 ```
+
+### 7.4　用条件断点定位错误行
+
+**断点**让程序暂停，以便查看变量和调用栈。用上例中的第二行空白文本复现错误。
 
 1. 在 PyCharm 给 `result.append(...)` 所在行设置条件断点 `line_no == 2`。使用终端时，可在 try 前临时加入 `if line_no == 2: breakpoint()`。
 2. 查看 `repr(raw)`、`raw.strip()` 和 `result`，此时分别为 `'  '`、`''` 和 `[90]`。调试器中单步越过该行就会进入异常分支。
@@ -1206,6 +1136,23 @@ assert review([("甲", 0), ("乙", 95), ("丙", 95)]) == (False, "甲", ("乙", 
 
 这里约定 rows 是列表，会重复遍历。传入生成器时，即使它没有元素，`bool(rows)` 通常也为真，而且前一次查询会消费数据。只能读一遍的数据应在同一个循环里维护各项结果。
 
+### 8.9　查看命名空间与函数文档
+
+`globals()` 返回当前模块的全局命名空间，`locals()` 给出当前局部名称的映射。它们适合观察变量来源。在函数体中应直接赋值修改局部变量，不依赖修改 locals 返回的字典生效。
+
+```python
+course = "Python"
+
+def describe(course):
+    """依次给出形参和模块中同名变量的值。"""
+    return locals()["course"], globals()["course"]
+
+assert describe("Java") == ("Java", "Python")
+assert "形参" in describe.__doc__
+```
+
+参数遮住了模块同名变量，直接读 course 会得到 Java。排查同名函数时还可查看 `fn.__module__`、`fn.__qualname__`，交互环境里用 `help(fn)` 阅读签名和文档。
+
 ## 9　模块与包 ｜ 导入也会执行代码
 
 ### 9.1　模块、包与导入语法
@@ -1270,6 +1217,46 @@ if __name__ == "__main__":
 | `random`、`math` | `choice` 从非空序列抽取，`randint(a, b)` 包含两端。`ceil` 向上取整，`floor` 向下取整 |
 | `time`、`datetime` | `time.time()` 取时间戳，`perf_counter()` 的差值测耗时，日期运算用 `date`、`timedelta` |
 | `turtle`、`socket` | 前者用于绘图练习。后者提供套接字接口，TCP 是字节流，一次读取可能只得到部分消息 |
+
+### 9.4　自定义模块、包的导出与运行环境
+
+拆分文件时，明确模块对外提供哪些名字，以及哪些代码只应在直接运行时执行。
+
+| 写法 | 使用场景 |
+|---|---|
+| `import tool` 后调用 `tool.max_num(1, 5, 10)` | 保留名称来源。最大值实现可直接用 `return max(a, b, c)`，处理并列值 |
+| 在 `hello/__init__.py` 中写 `from .a import greet` | 包初始化时将子模块函数公开为 `hello.greet`。仅导入包不保证自动加载全部子模块 |
+| `__all__ = ["greet"]` | 定义星号导入时公开的名称，无法阻止显式访问其他名字 |
+| `sys.argv[1:]`、`sys.platform` | 查看入口名之后的参数列表、平台标识。参数解析见 A.1 |
+| `sys.modules.get("math")`、`pprint.pformat(obj)` | 检查已加载模块、将嵌套数据排版成便于调试的字符串 |
+
+第三方库示例 `import numpy as np` 需要先在目标环境执行 `python -m pip install numpy`。排查安装位置用 `python -m pip show numpy`，可与 `sys.executable` 交叉核对。本文的可执行示例均使用标准库。
+
+### 9.5　外部程序调用 · 读取输出与退出状态
+
+入门目录的 cmd_run.py 使用 `os.popen` 逐行监听持续运行的命令。若只需执行一次并拿回结果，使用 `subprocess.run` 可以同时处理标准输出、错误输出、超时和退出码，类似 Java ProcessBuilder。这里用本机解释器作为子进程，不依赖网络。
+
+```python
+import subprocess
+import sys
+
+def run_python(code):
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True, text=True, timeout=5, check=True
+    )
+
+result = run_python("print(6 * 7)")
+assert result.stdout.strip() == "42" and result.returncode == 0
+try:
+    run_python("raise SystemExit(3)")
+except subprocess.CalledProcessError as exc:
+    assert exc.returncode == 3
+else:
+    raise AssertionError("应收到非零退出码")
+```
+
+参数列表逐项传递，含空格的路径也作为一项。`check=True` 把非零退出码转成异常，超时会抛 `TimeoutExpired`。这里的 `-c` 仅演示固定源码，不要将外部输入当作源码。连续输出可改用 `Popen` 迭代 stdout，同时安排进程停止和等待退出，避免无限积累输出。
 
 ## 10　文件与 I/O ｜ 用 CSV 成绩表验证前面的知识
 
@@ -1371,38 +1358,61 @@ with TemporaryDirectory() as folder:
 - 和 8.3 用相同的两个累加量。这里仅在文件读完后需要结果，局部变量已经够用。若每来一个分数就要把当前平均值返回给调用者，再选择闭包。
 - 跨语言传输结构化数据可用 `json.dump/load`。`pickle` 能保存更多 Python 对象，反序列化可能执行代码，只加载可信来源的数据。
 
-### 10.5　课堂案例 · 追加日记与按日期查询
+### 10.5　JSON 与逐行读取
 
-每条日记独占一个物理行，行内存储一个 JSON 对象，这种格式常称 JSON Lines。与直接拼接文本相比，正文中的引号和换行可以由 JSON 编码器处理。路径与日期由调用方传入，便于测试。
+`json.dump/load` 面向文件对象，`json.dumps/loads` 在 Python 对象与 JSON 字符串之间转换。单个 JSON 文档用 `json.load(f)`。若每行都是独立的 JSON 对象（JSON Lines），应逐行解析。
 
 ```python
 import json
-from datetime import date
+from io import StringIO
+
+stream = StringIO()
+for score in (0, 90):
+    stream.write(json.dumps({"score": score}) + "\n")
+stream.seek(0)
+assert [json.loads(line)["score"] for line in stream] == [0, 90]
+```
+
+每条记录单独占一行，便于追加。JSON 编码器会转义字符串内部的换行符。
+
+### 10.6　分块复制二进制文件与随机定位
+
+旧课以音频文件演示复制。二进制模式不会进行字符解码和换行转换，适用于图片、音频、压缩包等。下面用包含非 UTF-8 字节的数据验证复制前后一致。
+
+```python
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-def append_entry(path: Path, day: date, text: str):
-    record = {"day": day.isoformat(), "text": text}
-    with path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-def entries_on(path: Path, day: date):
-    with path.open(encoding="utf-8") as f:
-        for line in f:
-            record = json.loads(line)
-            if record["day"] == day.isoformat():
-                yield record["text"]
+def copy_binary(source: Path, target: Path, chunk_size=64 * 1024):
+    if type(chunk_size) is not int or chunk_size <= 0:
+        raise ValueError("块大小必须为正整数")
+    total = 0
+    with source.open("rb") as src, target.open("xb") as dst:
+        while block := src.read(chunk_size):
+            total += dst.write(block)
+    return total
 
 with TemporaryDirectory() as folder:
-    path = Path(folder) / "diary.jsonl"
-    today = date(2024, 2, 29)
-    append_entry(path, today, "上午读书\n下午写代码")
-    append_entry(path, today, "复习装饰器")
-    assert list(entries_on(path, today)) == ["上午读书\n下午写代码", "复习装饰器"]
-    assert list(entries_on(path, date(2024, 3, 1))) == []
+    src, dst = Path(folder) / "in.bin", Path(folder) / "out.bin"
+    src.write_bytes(b"\x00\xffabc")
+    copied = copy_binary(src, dst, 2)
+    assert copied == 5 and src.read_bytes() == dst.read_bytes()
+    with dst.open("rb") as f:
+        f.seek(-2, 2)
+        assert f.tell() == 3 and f.read() == b"bc"
 ```
 
-`dumps/loads` 在 Python 对象和 JSON 文本之间转换，`dump/load` 直接读写文件对象。整份 JSON 数组可用 `json.load(f)`，多行独立记录则要逐行解析。例子按单进程顺序追加设计，查询文件不存在时会抛 FileNotFoundError。
+`read(n)` 在文件末尾返回 `b""`。`xb` 在目标存在时抛 FileExistsError，避免意外覆盖。`seek(offset, whence)` 的第二个参数取 0、1、2 时分别从开头、当前位置、末尾算起。文本模式不支持任意非零相对偏移，不能照搬上例。只需要普通文件复制时可用 `shutil.copyfile`，注意它可能覆盖现有目标。
+
+### 10.7　目录与文件操作对照
+
+| 用途 | 旧课 os 写法 | pathlib 写法与注意事项 |
+|---|---|---|
+| 当前目录、列出子项 | `os.getcwd()`、`os.listdir(path)` | `Path.cwd()`、`path.iterdir()`。listdir 返回名称列表，iterdir 逐个产生路径对象 |
+| 改变工作目录 | `os.chdir(path)` | 影响整个进程的相对路径解析。库函数宜接收根路径并用 `root / name` 拼接 |
+| 创建目录 | `os.mkdir(path)` | `path.mkdir(parents=True, exist_ok=True)` 同时创建缺失的上层目录 |
+| 重命名 | `os.rename(src, dst)` | `src.rename(dst)`。同目录改名用 `src.with_name("新名.txt")` 构造目标路径 |
+| 移除文件、空目录 | `os.remove(path)`、`os.rmdir(path)` | `path.unlink()` 用于文件，`path.rmdir()` 只移除空目录 |
 
 ## 11　面向对象 ｜ 从数据类到行为协议
 
@@ -1477,29 +1487,7 @@ assert g.passed and g.describe() == "小林 090"
 
 ### 11.2　类属性的共享与封装
 
-**封装**将状态和维护状态规则的操作组织在一起。对外暴露稳定的属性名或方法，内部负责校验。下面把余额作为只读属性，金额单位为分。公开的存款方法负责校验金额。
-
-```python
-class Account:
-    def __init__(self):
-        self._balance = 0
-
-    @property
-    def balance(self):
-        return self._balance
-
-    def deposit(self, cents: int):
-        if type(cents) is not int or cents <= 0:
-            raise ValueError("存款必须是正整数分")
-        self._balance += cents
-
-a, b = Account(), Account()
-a.deposit(500)
-assert a.balance == 500 and b.balance == 0
-assert isinstance(Account.balance, property)
-```
-
-读取 `a.balance` 会自动执行 getter。由于没定义 setter，直接写 `a.balance = 1` 会抛 AttributeError。若业务允许直接赋值，可用 `@balance.setter` 装饰同名方法，在方法体中校验后写入 `self._balance`。写回 `self.balance` 会再次触发 setter，导致递归。
+**封装**把状态和校验规则放在一起。`@property` 允许调用方按属性名读取计算结果。只定义 getter 时，给该属性赋值会抛 AttributeError。需要受控写入时，见 11.3 的年龄校验。
 
 普通类上写 `records = []` 会让多个实例共享同一列表。通过实例调用 `self.records.append(x)` 修改共享列表，而一般情况下 `self.records = []` 会创建同名实例属性，遮住类属性。每个实例独有的数据应在 `__init__` 中创建，或使用默认工厂。
 
@@ -1521,34 +1509,56 @@ a.scores.append(90)
 assert len(a) == 1 and sum(a) == 90 and not b
 ```
 
-`_balance` 表示内部使用的约定。`__balance` 会触发名称改写，主要减少继承中的命名冲突，仍可被访问。账户余额需要约束时，可用只读 property 展示余额，把修改集中到校验过的存取款方法。
+`_age` 表示内部使用的约定。`__age` 会触发名称改写，主要用于减少继承中的命名冲突，仍可被访问。
 
 ### 11.3　继承、多态与鸭子类型
 
 **继承**让子类复用父类实现。**重写**是在子类中提供同名方法来改变行为。**多态**让同一调用表达式根据实际对象执行不同实现。**鸭子类型**关注对象能否完成所需操作，允许无共同业务父类的对象参与同一调用。
 
 ```python
-class Animal:
-    def __init__(self, name):
+class Person:
+    def __init__(self, name, age):
         self.name = name
+        self.age = age               # 创建时也会走 setter
 
-    def speak(self):
-        return self.name
+    @property
+    def age(self):
+        return self._age
 
-class Dog(Animal):
-    def speak(self):
-        return super().speak() + "：汪"
+    @age.setter
+    def age(self, value):
+        if type(value) is not int or value < 0:
+            raise ValueError("年龄必须是非负整数")
+        self._age = value
 
-pet = Dog("豆豆")
-assert isinstance(pet, Animal)
-assert pet.speak() == "豆豆：汪"
+    def label(self):
+        return f"{self.name}，{self.age} 岁"
+
+class Student(Person):
+    def __init__(self, name, age, school):
+        super().__init__(name, age)
+        self.school = school
+
+    def label(self):
+        return f"{super().label()}，{self.school}"
+
+student = Student("小林", 18, "一中")
+student.age = 19
+assert student.label() == "小林，19 岁，一中"
+assert issubclass(Student, Person) and isinstance(student, Person)
+try:
+    student.age = -1
+except ValueError:
+    assert student.age == 19
+else:
+    raise AssertionError("无效年龄不应写入")
 ```
 
-`Dog("豆豆")` 使用继承的初始化方法。`pet.speak()` 先找到 Dog 的实现，再由 `super().speak()` 调用解析顺序中的下一份实现，最后拼接文本。
+`issubclass(子类, 父类)` 问两个类的继承关系，`isinstance(实例, 类)` 问实例能否归属该类型。
 
 子类用 `class Child(Parent):` 声明。子类自己定义初始化逻辑时，若需要父类初始化，应显式调用 `super().__init__(...)`。多继承下 `super()` 沿方法解析顺序继续查找，可用 `Child.__mro__` 查看顺序。
 
-原课用不同对象的 `speak()` 演示多态。加上 `Protocol` 后，IDE 也可以检查调用约定，类无需显式声明 implements。
+下面的两个类没有共同的业务父类。`Protocol` 让 IDE 可以检查它们是否提供 `speak()`，类无需显式声明 implements。
 
 ```python
 from typing import Protocol
@@ -1584,9 +1594,9 @@ assert [greet(x) for x in (Dog(), Alien())] == ["汪", "你好，地球"]
 | `x(...)` | `__call__`，有状态对象也可以作为可调用对象使用 |
 | `with x as resource` | `__enter__`、`__exit__`，对应第 10 节的资源生命周期 |
 
-### 11.5　经典案例 · 用策略模式替换不断增长的条件分支
+### 11.5　可调用对象与策略模式
 
-同一个结算流程需要支持原价、满减和打折。Java 中通常把不同算法抽象为策略接口。Python 中若策略只有一个操作，可以直接传函数。**可调用对象**还可以通过 `__call__` 携带配置，像函数一样使用。
+Java 中常把不同算法抽象成策略接口。Python 可以直接传函数，也可以让对象实现 `__call__`，将配置保存在实例上。下面两种策略都符合 `Callable[[int], int]`，即接收一个整数并返回一个整数。
 
 ```python
 from collections.abc import Callable
@@ -1601,21 +1611,93 @@ class FullReduction:
         return cents - self.reduction if cents >= self.threshold else cents
 
 def checkout(cents: int, policy: Callable[[int], int]) -> int:
-    if type(cents) is not int or cents < 0:
-        raise ValueError("原价必须是非负整数分")
-    due = policy(cents)
-    if type(due) is not int or not 0 <= due <= cents:
-        raise ValueError("优惠后的金额无效")
-    return due
+    return policy(cents)
 
 discount = FullReduction(10000, 2000)
 assert checkout(9999, discount) == 9999
 assert checkout(10000, discount) == 8000
 assert checkout(10000, lambda x: x * 9 // 10) == 9000
-assert checkout(0, lambda x: x) == 0
 ```
 
-`Callable[[int], int]` 描述接收一个整数并返回整数的调用约定。这里按分计算，九折后不足一分的部分向下取整。一次性规则可以用函数，需携带阈值且希望能查看配置时可用上面的数据类。
+`discount(10000)` 会调用该实例的 `__call__`。金额以分为单位，九折后不足一分的部分向下取整。
+
+### 11.6　多重继承与方法解析顺序
+
+Python 允许 `class D(B, C):`。`__bases__` 只列直接基类，`__mro__` 列出属性查找顺序。阅读菱形继承时，先看最终实例所属类的 MRO，再沿该顺序理解每一次 super 调用。
+
+```python
+class A:
+    def steps(self):
+        return ["A"]
+
+class B(A):
+    def steps(self):
+        return ["B"] + super().steps()
+
+class C(A):
+    def steps(self):
+        return ["C"] + super().steps()
+
+class D(B, C):
+    pass
+
+assert D.__bases__ == (B, C)
+assert D.__mro__ == (D, B, C, A, object)
+assert B().steps() == ["B", "A"]
+assert D().steps() == ["B", "C", "A"]
+```
+
+同一份 B.steps 在两次调用中分别接到 A 和 C。若在 B 中写死 `A.steps(self)`，就绕过了 C。协作式多重继承要求各层签名兼容，按约定调用 super。共享少量独立能力可考虑混入类，复杂业务依赖通常更适合组合。
+
+### 11.7　对象生命周期、垃圾回收与特殊方法
+
+**引用**决定对象能否继续被访问。重新赋值、`del`、函数返回都可能减少引用，其他名字、容器或闭包仍可能持有对象。CPython 通常通过引用计数回收对象，并由循环垃圾收集器处理部分引用环。Java 与 Python 都应把资源释放写在明确的生命周期中。
+
+```python
+import gc
+import weakref
+
+class Record:
+    pass
+
+item = Record()
+holder = [item]
+ref = weakref.ref(item)          # 弱引用不会让对象保持存活
+del item
+assert ref() is holder[0]        # 列表仍持有对象
+holder.clear()
+gc.collect()                     # 演示用，正常业务一般无需手动触发
+assert ref() is None
+```
+
+`__del__` 是终结方法，执行时机不适合作为关闭文件、提交事务的依据。第 10 章的 with 可以在离开代码块时完成清理。
+
+**运算符重载**把语言操作映射到特殊方法。`a + b` 会尝试左侧的 `__add__`，遇到不支持的类型可返回 `NotImplemented`，让解释器继续尝试其他适用实现。它与抛出 `NotImplementedError` 的含义不同。
+
+```python
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Point:
+    x: int
+    y: int
+
+    def __add__(self, other):
+        if not isinstance(other, Point):
+            return NotImplemented
+        return Point(self.x + other.x, self.y + other.y)
+
+    def __str__(self):
+        return f"({self.x}, {self.y})"
+
+p = Point(1, 2) + Point(3, 4)
+assert p == Point(4, 6)
+assert str(p) == "(4, 6)" and repr(p) == "Point(x=4, y=6)"
+```
+
+`str` 面向用户，repr 保留便于调试的类名和字段。其他常见配对包括减法 `__sub__`、乘法 `__mul__`、矩阵乘法 `__matmul__`、小于 `__lt__`。仅当运算对业务对象有明确含义时再实现。
+
+**自定义真值**　执行 `if obj:` 时，优先调用 `__bool__`，其次尝试 `__len__`，两者都没有时对象通常为真。旧课让人员对象用年龄决定真值，容易让调用方混淆“有这个人”和“满足年龄条件”。此类业务规则更适合写成 `person.age >= 18` 或名为 `is_adult` 的属性。若只是按年龄排序，用 `sorted(people, key=lambda p: p.age)` 就能避免把某一种排序标准固定到类上。
 
 ## 附录 A　常用模板 ｜ 复制后可独立运行
 
