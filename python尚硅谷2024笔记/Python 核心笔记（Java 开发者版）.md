@@ -16,6 +16,8 @@
 | 为什么第二次遍历没有结果？ | 迭代器耗尽、生成器与分批读取 | 5.3、附录 A.4 |
 | 如何排查数据错误、验证边界？ | 断点、异常链、表驱动测试 | 7.4、附录 A.6 |
 | 如何写一个可重复使用的脚本？ | 参数与退出码、日志计时、配置、批处理、文件扫描 | 附录 A.1～A.5 |
+| 代码没报错，为什么结果不对？ | 字符串转换、布尔条件、漏处理元素、字典默认值 | 2.8、3.9、4.4、5.4、6.8 |
+| 为什么错误被吞掉、缓存被改了、测试替换没生效？ | 异常边界、共享返回值、导入绑定 | 7.5、8.10、9.6 |
 
 **配套材料**　[尚硅谷旧课](../01-尚硅谷-代码-笔记/) · [Python 入门笔记](../python%20入门/pyhon入门.md) · [原始练习源码](../python%20入门/code/)
 
@@ -104,6 +106,16 @@ Java 的 `println` 默认换行，Python 用 `end=""` 可以取消换行。需�
 **环境变量**是进程可读取的键值配置。子进程通常继承启动时父进程的环境。导入 `os` 后，`os.environ.get("DATA_DIR", "data")` 在变量缺失时返回默认目录。
 
 相对路径从进程当前工作目录解析。即使通过绝对路径启动另一个目录里的脚本，通常也不会自动切换工作目录。脚本旁的资源目录可写成 `Path(__file__).resolve().parent / "data"`。
+
+### 1.6　排错技巧 · 在出错的进程里检查环境
+
+| 现象 | 先检查什么 |
+|---|---|
+| 终端能导入，IDE 报 `ModuleNotFoundError` | 在两边分别输出 `sys.executable`。用出错环境的解释器执行 `python -m pip show 包名`，核对安装位置 |
+| 明明写了保存操作，优化运行时却没有文件 | `assert save(data)` 在 `python -O` 下整句可能被移除。把调用单独写为 `ok = save(data)`，失败时显式抛异常 |
+| `TypeError: 'list' object is not callable` | 若出错行是 `list(items)`，检查前面是否写了 `list = []`。变量改成 `rows` 等业务名称，交互环境还要清除旧绑定 |
+
+调试文本时用 `print(f"{raw=!r}")` 同时显示变量名和带引号的值，能分辨 `None`、`"None"`、空串和尾部换行。避免直接打印含口令或个人信息的原始数据。
 
 ## 2　变量与简单类型 ｜ 名称绑定到对象
 
@@ -246,6 +258,30 @@ assert math.sqrt(64) == 8.0
 ```
 
 原课数字示例中 `from math import *` 会让同名的 math.pow 遮住内置 pow。显式写 `import math` 能保留两种调用方式。
+
+### 2.8　输入转换 · 能转换不代表符合业务规则
+
+| 容易误写 | 实际行为 | 推荐写法 |
+|---|---|---|
+| `bool("false")` 解析开关 | 非空字符串为真 | 用 `strip().casefold()` 规范化，再显式匹配允许的值 |
+| `s.isdigit()` 判断能否转整数 | `"-3"` 返回假，`"²"` 返回真但无法直接转成 int | 允许 Python 整数格式时直接 `int(s)` 并捕获 ValueError。若只允许 ASCII 数字，用 `s.isascii() and s.isdecimal()` |
+| `float(text)` 成功就接受数据 | `"nan"`、`"inf"` 也能转换 | 金额、测量值等要求有限数时先用 `math.isfinite(value)` 校验 |
+| `s.rstrip(".csv")` 删除扩展名 | 参数是字符集合，`"class.csv"` 会被裁成 `"cla"` | 精确移除后缀用 `s.removesuffix(".csv")` |
+
+```python
+def parse_switch(raw: str) -> bool:
+    key = raw.strip().casefold()
+    if key in {"true", "1"}:
+        return True
+    if key in {"false", "0"}:
+        return False
+    raise ValueError("开关只接受 true、false、1 或 0")
+
+assert parse_switch(" TRUE ") is True
+assert parse_switch("0") is False
+```
+
+与 Java 的 `Boolean.parseBoolean` 对照，这个函数把未识别的值当作配置错误，避免拼写错误悄悄关闭功能。
 
 ## 3　运算符与表达式 ｜ 语法、求值顺序与返回值
 
@@ -448,6 +484,17 @@ assert (True or False and False) is True
 
 **实战读法**　遇到 `not disabled and score >= 60 or admin`，先按优先级补成 `((not disabled) and (score >= 60)) or admin`。此时只要 admin 为真，整个条件就成立。若要求禁用状态对管理员也生效，应写成 `not disabled and (score >= 60 or admin)`。括号直接表达了规则适用的范围。
 
+### 3.9　表达式排错 · 先按解释器的顺序加括号
+
+| 容易误写 | 实际含义 | 想表达的条件 |
+|---|---|---|
+| `status == "NEW" or "DONE"` | `(status == "NEW") or "DONE"`，作为条件永远为真 | `status in {"NEW", "DONE"}` |
+| `x != 1 or x != 2` | 对普通整数至少有一项成立 | 排除这两个数用 `x not in (1, 2)` |
+| `a != b != c` | 只比较相邻两对，允许 a 等于 c | 三个可哈希值两两不同用 `len({a, b, c}) == 3` |
+| `0 < x & x < 10` | 等价于 `0 < (x & x) < 10`，浮点数还会报错 | 区间写 `0 < x < 10`。组合独立条件用 `and` |
+
+还有一个常被漏看的符号是逗号。`enabled = False,` 创建单元素元组 `(False,)`，它作为条件为真。多行赋值或 return 后出现意外元组时，先看行尾。
+
 ## 4　条件判断 ｜ 区间与模式匹配
 
 ### 4.1　单分支、双分支与多分支
@@ -512,6 +559,28 @@ assert classify({"type": "score", "value": True}) == "成绩无效"
 ```
 
 `case name:` 会捕获值并绑定到 name。匹配常量可用字面量或 `Status.OK` 之类的限定名。上例额外检查类型是为了排除布尔值。
+
+### 4.4　条件判断 · 用提前返回区分缺失、空值和零
+
+接口更新时，字段缺失可以表示“保持原值”，显式传 None 表示“清除”，0 则是有效输入。`if not payload.get("limit")` 会把三种情况混在一起。
+
+```python
+def update_limit(current: int | None, payload: dict) -> int | None:
+    if "limit" not in payload:
+        return current
+    value = payload["limit"]
+    if value is None:
+        return None
+    if type(value) is not int or value < 0:
+        raise ValueError("limit 必须是非负整数或 None")
+    return value
+
+assert update_limit(10, {}) == 10
+assert update_limit(10, {"limit": None}) is None
+assert update_limit(10, {"limit": 0}) == 0
+```
+
+先处理无需继续计算的分支，主路径就能保持低缩进。最后一条判断利用短路求值，在类型不符时跳过大小比较，也避免把 False 当成整数 0。
 
 ## 5　循环 ｜ 先想清楚怎样结束
 
@@ -589,6 +658,24 @@ assert sum(factorials(4)) == 33
 生成器和 Stream 都要留意一次性消费。再次遍历已耗尽的生成器只会得到空结果。要多次使用，可重新创建或在数据量可控时转为列表。
 
 **嵌套循环**中，外层每取一项，内层就按自己的规则遍历。`break` 只退出最近一层。第 6.7 节用二维列表演示两层循环如何对应推导式。
+
+### 5.4　遍历陷阱 · 漏删元素和重复消费
+
+**边遍历边删除**会使后面的元素向前移动，迭代器仍继续向后走。例如对 `[0, 0, 1]` 逐项执行 `if x == 0: xs.remove(x)`，第二个零就会被跳过。需要保留原列表身份时，用切片一次替换内容。
+
+```python
+xs = [0, 0, 1, 2]
+alias = xs
+xs[:] = [x for x in xs if x != 0]
+assert alias is xs and alias == [1, 2]
+
+it = iter([10, 20, 30])
+assert 20 in it
+assert list(it) == [30]       # 成员测试已经消费到 20
+```
+
+- 不需要保留旧引用时，直接赋给新变量即可。对字典批量删键，可遍历 `list(d)` 或用字典推导式构造结果。
+- 找首个匹配项用 `next((x for x in xs if 条件), None)`。只判断存在性用 `any(...)`，无需先建完整列表。两者都可能提前结束，别依赖它们执行所有元素的副作用。
 
 ## 6　组合数据类型 ｜ 按访问方式选容器
 
@@ -741,6 +828,37 @@ assert values == [6, 7, 8]
 | `d.popitem()`、`s.pop()` | 字典移除最后插入的键值对，集合移除任意一个元素。空容器都会抛 KeyError |
 | `a <= b`、`a < b`、`a.isdisjoint(b)` | 集合的子集、真子集、无共同元素。`frozenset` 可用于把一组可哈希元素整体作为字典键 |
 
+### 6.8　字典与排序 · 默认值何时创建？
+
+**高频误解**　`cache.get(key, load())` 即使命中也会执行 load，因为调用方法前已经计算了实参。`setdefault(key, load())` 同样如此。与 Java 的 `computeIfAbsent` 对照，Python 这里接收的是已经算出的值。昂贵操作应放在缺键分支。
+
+```python
+cache = {"A": None}
+calls = []
+
+def load(key):
+    calls.append(key)
+    return key.lower()
+
+def lookup(key):
+    if key not in cache:
+        cache[key] = load(key)
+    return cache[key]
+
+assert lookup("A") is None
+assert lookup("B") == lookup("B") == "b"
+assert calls == ["B"]
+```
+
+该写法适合单线程的本地字典。并发调用可能同时发现缺键，不能据此保证只加载一次。
+
+| 场景 | 写法与原因 |
+|---|---|
+| 每个键都需要独立列表 | `{k: [] for k in keys}`。`dict.fromkeys(keys, [])` 会让所有键共享同一个列表 |
+| 分数降序，同分姓名升序 | `sorted(rows, key=lambda r: (-r.score, r.name))`。整体设置 `reverse=True` 会把姓名也倒排 |
+| 循环中反复判断 ID 是否存在 | 若元素可哈希，在循环外一次建立 `allowed = set(ids)`，避免每轮重新遍历或建集合 |
+| 高频从队首取值 | `deque.popleft()` 避免 `list.pop(0)` 每次移动剩余元素 |
+
 ## 7　异常处理 ｜ 在能处理的层次捕获
 
 ### 7.1　异常对象与传播路径
@@ -824,6 +942,17 @@ else:
 1. 在 PyCharm 给 `result.append(...)` 所在行设置条件断点 `line_no == 2`。使用终端时，可在 try 前临时加入 `if line_no == 2: breakpoint()`。
 2. 查看 `repr(raw)`、`raw.strip()` 和 `result`，此时分别为 `'  '`、`''` 和 `[90]`。调试器中单步越过该行就会进入异常分支。
 3. 与调用方约定空白行应跳过还是报错，再把选择写成测试。真实导入若含敏感字段，错误信息只记录行号和字段名。
+
+### 7.5　异常处理 · 捕获范围决定你会隐藏哪些错误
+
+| 写法 | 隐患 | 改法 |
+|---|---|---|
+| `except ValueError or TypeError:` | `or` 先求值，结果是 ValueError，只捕获第一种 | `except (ValueError, TypeError):` |
+| `except Exception: return []` | 读取失败与“确实没有数据”无法区分 | 仅捕获约定可恢复的异常，其余向上抛出 |
+| `finally: return result` | 可能覆盖 try 的返回值，甚至吞掉未处理异常 | finally 只做清理，正常结果在 try 或 else 返回 |
+| 每层都打印异常再抛出 | 同一故障重复记录，关键上下文淹没在日志里 | 底层补充原因，负责处理失败的入口用 `logger.exception(...)` 记录一次 |
+
+**缩小 try 的范围**。若只有配置文件不存在时才允许用默认值，就只把读取该文件的操作放进 try。解析及后续操作放进 else，避免把其他文件缺失、权限不足或 JSON 损坏误判成首次启动。
 
 ## 8　函数 ｜ 从传参到闭包和装饰器
 
@@ -1153,6 +1282,31 @@ assert "形参" in describe.__doc__
 
 参数遮住了模块同名变量，直接读 course 会得到 Java。排查同名函数时还可查看 `fn.__module__`、`fn.__qualname__`，交互环境里用 `help(fn)` 阅读签名和文档。
 
+### 8.10　函数与缓存 · 调用时机和返回值共享
+
+| 容易忽略的区别 | 编码技巧 |
+|---|---|
+| `key=str.lower` 与 `key=str.lower()` | 前者传函数供排序时调用，后者立即调用且缺少接收者。注册回调时同样区分 `fn` 和 `fn()` |
+| `def create(now=datetime.now()):` | 默认时间在定义时就已求值。需要每次取当前时间时，默认值设为 None，在函数体内判断并取值 |
+| `save(data, True, False)` | 布尔参数看不出含义。定义为 `def save(data, *, overwrite=False, sync=False):`，调用用 `save(data, overwrite=True)` |
+| `fn(x=1, **opts)` | opts 也含 x 时抛 TypeError。需要覆盖时先合并字典，`fn(**{**opts, "x": 1})` 让显式值优先 |
+
+**缓存会复用返回对象**。如果缓存函数返回列表，调用方的一次 append 就可能改掉下一次查询结果。缓存不可变数据，确实需要编辑时再创建副本。
+
+```python
+from functools import lru_cache
+
+@lru_cache(maxsize=128)
+def fields(header: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in header.split(","))
+
+editable = list(fields("name, score"))
+editable.append("rank")
+assert fields("name, score") == ("name", "score")
+```
+
+这里元组中的字符串也不可变。若元素本身是字典，转成元组仍会共享内部字典。缓存键还应涵盖影响结果的上下文，例如语言或租户，否则相同参数可能复用错误结果。
+
 ## 9　模块与包 ｜ 导入也会执行代码
 
 ### 9.1　模块、包与导入语法
@@ -1257,6 +1411,18 @@ else:
 ```
 
 参数列表逐项传递，含空格的路径也作为一项。`check=True` 把非零退出码转成异常，超时会抛 `TimeoutExpired`。这里的 `-c` 仅演示固定源码，不要将外部输入当作源码。连续输出可改用 `Popen` 迭代 stdout，同时安排进程停止和等待退出，避免无限积累输出。
+
+### 9.6　测试技巧 · 替换代码实际查找的名称
+
+假设 orders.py 里写了 `from pricing import quote`，模块导入时已将函数绑定到 `orders.quote`。之后只修改 `pricing.quote`，orders 中已有的绑定仍指向原函数。使用 `unittest.mock.patch` 时，先看调用处如何取到对象。
+
+| orders.py 中的写法 | 调用处 | 测试中应替换的位置 |
+|---|---|---|
+| `from pricing import quote` | `quote(item)` | `patch("orders.quote")` |
+| `import pricing` | `pricing.quote(item)` | `patch("pricing.quote")`，通过模块属性查找 |
+| `from pricing import quote as get_price` | `get_price(item)` | `patch("orders.get_price")` |
+
+以上假设模块位于顶层，包内模块要写完整导入路径。若写成 `def total(item, lookup=quote):`，默认值在定义时已经保存。测试时直接传入 `lookup=fake_quote` 更清楚，也无需改动模块全局状态。
 
 ## 10　文件与 I/O ｜ 用 CSV 成绩表验证前面的知识
 
@@ -1413,6 +1579,36 @@ with TemporaryDirectory() as folder:
 | 创建目录 | `os.mkdir(path)` | `path.mkdir(parents=True, exist_ok=True)` 同时创建缺失的上层目录 |
 | 重命名 | `os.rename(src, dst)` | `src.rename(dst)`。同目录改名用 `src.with_name("新名.txt")` 构造目标路径 |
 | 移除文件、空目录 | `os.remove(path)`、`os.rmdir(path)` | `path.unlink()` 用于文件，`path.rmdir()` 只移除空目录 |
+
+### 10.8　文件处理 · 边界、资源与数据丢失
+
+| 症状 | 原因与处理 |
+|---|---|
+| `ValueError: I/O operation on closed file` | 在 with 内 `return (line.strip() for line in f)`，真正迭代时文件已关闭。让调用方在 with 内消费，或用下方写法 |
+| 处理失败后原文件变空 | `open(path, "w")` 打开时立即截断。更新重要文件时先在同目录写临时文件，完成校验并关闭后再用 `os.replace` 替换 |
+| 拼接后根目录消失 | `root / child` 遇到绝对子路径时可能丢弃前面的路径。若约定输入是相对路径，先检查 `child.is_absolute()`，另行处理 `..` |
+| 读完 JSON 后数字键查不到 | JSON 对象的键是字符串。`{1: "甲"}` 序列化再读回会得到 `{"1": "甲"}`，应统一键的类型 |
+
+**流式读取技巧**　让生成器在 with 内逐条 yield。每次取值时文件仍处于打开状态。下面用内存流验证提前停止时也能关闭资源。
+
+```python
+from contextlib import closing
+from io import StringIO
+
+def nonblank(stream):
+    with stream:
+        for line in stream:
+            if text := line.strip():
+                yield text
+
+source = StringIO("\n甲\n乙\n")
+with closing(nonblank(source)) as rows:
+    assert next(rows) == "甲"
+    assert not source.closed
+assert source.closed
+```
+
+这里约定生成器开始迭代后接管流的关闭。若文件由调用方管理，更简单的方式是在外层 `with open(...) as f:` 内完成遍历，处理函数只负责转换每一行。
 
 ## 11　面向对象 ｜ 从数据类到行为协议
 
@@ -1698,6 +1894,17 @@ assert str(p) == "(4, 6)" and repr(p) == "Point(x=4, y=6)"
 `str` 面向用户，repr 保留便于调试的类名和字段。其他常见配对包括减法 `__sub__`、乘法 `__mul__`、矩阵乘法 `__matmul__`、小于 `__lt__`。仅当运算对业务对象有明确含义时再实现。
 
 **自定义真值**　执行 `if obj:` 时，优先调用 `__bool__`，其次尝试 `__len__`，两者都没有时对象通常为真。旧课让人员对象用年龄决定真值，容易让调用方混淆“有这个人”和“满足年龄条件”。此类业务规则更适合写成 `person.age >= 18` 或名为 `is_adult` 的属性。若只是按年龄排序，用 `sorted(people, key=lambda p: p.age)` 就能避免把某一种排序标准固定到类上。
+
+### 11.8　对象设计 · 类型标注、值相等与可变状态
+
+| 常见理解 | 实际行为与建议 |
+|---|---|
+| `isinstance(rows, list[int])` 能校验列表元素 | 带参数的泛型不能这样用于运行时检查。先检查 `isinstance(rows, list)`，再用 `all(type(x) is int for x in rows)`。要求非空时另加长度检查 |
+| `@dataclass(frozen=True)` 会递归冻结数据 | 它限制字段重新赋值，字段指向的列表仍可修改。不可变记录优先使用元组和不可变成员 |
+| 实现 `__eq__` 后对象自然能作为字典键 | 自定义值相等却未定义合适的哈希时，实例通常不可哈希。按稳定的业务 ID 建索引更直接 |
+| `self.count += 1` 会修改普通整数类属性 | 从类上读取初始值后，会写入同名实例属性。按具体类统计用 `cls.count += 1`，多个子类共用一个计数时要明确写入哪个类 |
+
+**调试属性来源**　对有实例字典的普通对象，可比较 `vars(obj)` 和 `vars(type(obj))`，定位实例上是否有同名属性。使用 slots 且没有 `__dict__` 的实例不支持 `vars(obj)`。
 
 ## 附录 A　常用模板 ｜ 复制后可独立运行
 
