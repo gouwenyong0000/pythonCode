@@ -1,31 +1,20 @@
 # 从 Java 到 Python ｜ 尚硅谷 2024 第 1～11 章精编
 
-适合已有 Java 项目经验、想快速读写 Python 的开发者。示例使用 Python 3.10+ 和标准库。每个 Python 代码块都能单独运行，`assert` 给出预期结果，断言通过时本身没有输出。部分案例会打印日志或测试报告。实际业务校验用 `raise`，因为优化模式可以移除断言。
+面向有 Java 项目经验的开发者。Python 代码块仅用标准库，可在 Python 3.10+ 单独运行。默认模式下 `assert` 检查预期结果，`-O` 会移除这些检查。业务校验与必要操作应独立执行。
 
-**阅读路线**　先读第 2 章的对象绑定、第 6 章的容器和第 8 章的函数，再用 10.4 的 CSV 导入串起数据转换、异常处理和文件读写。附录 A 提供可独立运行的脚本模板。
+**阅读路线**　先读 2.1 名称绑定、6.1 容器、8.1 参数，再用 10.4 的 CSV 案例串起转换、异常与文件读写。
 
-| 从 Java 带来的问题 | Python 中先看什么 | 位置 |
-|---|---|---|
-| 运行时用的是哪套依赖？ | 解释器、虚拟环境、模块缓存 | 1、9 |
-| 为什么改了另一个变量？ | 名称绑定、浅拷贝、可变默认值 | 2、6、8.1 |
-| 为什么 0 变成了默认值？ | 真值、短路返回值、缺失键 | 3、6 |
-| 如何读懂嵌套循环和推导式？ | 过滤、映射、二维列表 | 6.4、6.7 |
-| 如何保存状态、给函数统一加日志？ | 闭包、装饰器、包装顺序 | 8.2～8.6 |
-| 如何处理坏数据和资源释放？ | 异常链、上下文管理器 | 7、10 |
-| DTO、接口、工厂方法怎么写？ | dataclass、Protocol、classmethod | 11 |
-| 为什么第二次遍历没有结果？ | 迭代器耗尽、生成器与分批读取 | 5.3、附录 A.4 |
-| 如何排查数据错误、验证边界？ | 断点、异常链、表驱动测试 | 7.4、附录 A.6 |
-| 如何写一个可重复使用的脚本？ | 参数与退出码、日志计时、配置、批处理、文件扫描 | 附录 A.1～A.5 |
-| 代码没报错，为什么结果不对？ | 字符串转换、布尔条件、漏处理元素、字典默认值 | 2.8、3.9、4.4、5.4、6.8 |
-| 为什么错误被吞掉、缓存被改了、测试替换没生效？ | 异常边界、共享返回值、导入绑定 | 7.5、8.10、9.6 |
+**附录速查**　[A 代码模板](#app-a) · [B 常用 API](#app-b) · [C 易错点排查](#app-c) · [D Java 写法对照](#app-d) · [E 项目案例](#app-e)
 
-**配套材料**　[尚硅谷旧课](../01-尚硅谷-代码-笔记/) · [Python 入门笔记](../python%20入门/pyhon入门.md) · [原始练习源码](../python%20入门/code/)
+**应用导航**　[Python 常用来做什么](#python-uses) · [爬虫实战：采集分页文章并导出 CSV](#crawler)
+
+**配套材料**　[尚硅谷旧课](./01-尚硅谷-代码-笔记/) · [Python 入门笔记](./python%20入门/pyhon入门.md) · [原始练习源码](./python%20入门/code/)
 
 ## 1　初识 Python ｜ 先确认解释器
 
 ### 1.1　解释器、脚本和运行环境
 
-**解释器**是执行 Python 程序的软件。**脚本**是可作为程序入口执行的源码文件。**虚拟环境**为项目提供独立的解释器入口和包安装目录。Java 开发中常检查 JDK 与 classpath，在 Python 中先检查启动命令选择了哪个解释器，以及它从哪里加载模块。
+解释器执行程序，脚本是可直接运行的源码文件。虚拟环境为项目隔离解释器入口与包安装目录。
 
 | 命令语法 | 执行规则 | 适用场景 |
 |---|---|---|
@@ -34,7 +23,7 @@
 | `python -m 包名.模块名` | 按模块搜索路径定位入口并执行 | 在项目根目录运行包内模块 |
 | `python -c "代码"` | 执行一段命令行传入的源码 | 打印环境信息 |
 
-CPython 通常把源码编译为字节码，再由解释器执行。导入模块时可能在 `__pycache__` 下缓存字节码。排查“终端能跑，IDE 报缺包”，先比较两边的 `sys.executable` 和当前工作目录。
+CPython 通常先编译源码为字节码再执行。导入时可能把字节码缓存到 `__pycache__`。
 
 ### 1.2　创建隔离环境与安装依赖
 
@@ -47,14 +36,14 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip list
 ```
 
-- `venv` 隔离项目安装的包。`python -m pip install -r requirements.txt` 用当前解释器安装清单中的依赖。清单能否复现环境取决于是否固定了相关版本。
+- 虚拟环境直接安装依赖用 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`，排错见 1.6。
 - REPL 适合验证表达式，脚本适合重复运行。Notebook 会保留之前执行过的变量，验证时重启内核并顺序运行。
 - 用冒号和缩进表示代码块，通常每层 4 个空格。`#` 写注释。三引号创建字符串，放在模块、类或函数体开头可作为文档字符串，通过 `help(fn)` 或 `fn.__doc__` 查看。
 - 处理用户输入时按目标类型解析，避免用 `eval` 执行输入内容。
 
 ### 1.3　缩进、注释与文档字符串
 
-**代码块**是一组由同一条语句控制的代码。Java 用大括号划分代码块，Python 用行首缩进表示归属。同级语句对齐，减少缩进表示离开当前块。
+冒号后用缩进划分代码块，通常每层 4 个空格。同级对齐，减少缩进表示退出当前块。
 
 ```python
 def welcome(name):
@@ -78,22 +67,11 @@ assert "欢迎语" in welcome.__doc__
 | `print(*values, sep=" ", end="\n", file=流)` | 把各值转成文本，用 sep 连接并追加 end，默认写到标准输出，返回 None |
 | `f"{表达式:格式说明}"` | 先对表达式求值，再格式化，返回新字符串。`.2f` 保留两位小数，`04d` 将整数用零补到至少四位 |
 
-```python
-from io import StringIO
-
-text = " 3 "                       # 模拟 input() 的返回值
-quantity = int(text)
-out = StringIO()                   # 让输出可被测试读取
-result = print(f"{quantity:04d}", "件", sep="", end="。", file=out)
-assert out.getvalue() == "0003件。"
-assert result is None
-```
-
-Java 的 `println` 默认换行，Python 用 `end=""` 可以取消换行。需要拼接文本时先用 f 字符串生成结果，避免把 print 的返回值当成文本。
+`print(f"{3:04d}", "件", sep="", end="。")` 输出“0003件。”。需要保存文本时直接用 f 字符串，print 返回 None。
 
 ### 1.5　Windows 命令行与环境变量
 
-终端先通过 PATH 查找解释器，解释器再通过模块搜索路径加载依赖。排查环境问题时，分开检查这两步。
+PATH 用于找程序，`sys.path` 用于找模块。
 
 | 排查的问题 | PowerShell 写法 | 如何读结果 |
 |---|---|---|
@@ -105,17 +83,36 @@ Java 的 `println` 默认换行，Python 用 `end=""` 可以取消换行。需�
 
 **环境变量**是进程可读取的键值配置。子进程通常继承启动时父进程的环境。导入 `os` 后，`os.environ.get("DATA_DIR", "data")` 在变量缺失时返回默认目录。
 
-相对路径从进程当前工作目录解析。即使通过绝对路径启动另一个目录里的脚本，通常也不会自动切换工作目录。脚本旁的资源目录可写成 `Path(__file__).resolve().parent / "data"`。
+相对路径从当前工作目录解析。脚本旁的文件用 `Path(__file__).resolve().parent / "data.csv"`。
 
 ### 1.6　排错技巧 · 在出错的进程里检查环境
 
 | 现象 | 先检查什么 |
 |---|---|
-| 终端能导入，IDE 报 `ModuleNotFoundError` | 在两边分别输出 `sys.executable`。用出错环境的解释器执行 `python -m pip show 包名`，核对安装位置 |
+| 终端能导入，IDE 报缺包 | 比较两边的 `sys.executable`，再用报错环境的解释器执行 `-m pip show 分发包名`。裸用 pip 可能指向另一套环境 |
 | 明明写了保存操作，优化运行时却没有文件 | `assert save(data)` 在 `python -O` 下整句可能被移除。把调用单独写为 `ok = save(data)`，失败时显式抛异常 |
 | `TypeError: 'list' object is not callable` | 若出错行是 `list(items)`，检查前面是否写了 `list = []`。变量改成 `rows` 等业务名称，交互环境还要清除旧绑定 |
 
 调试文本时用 `print(f"{raw=!r}")` 同时显示变量名和带引号的值，能分辨 `None`、`"None"`、空串和尾部换行。避免直接打印含口令或个人信息的原始数据。
+
+<a id="python-uses"></a>
+
+### 1.7　Python 常见用途与选型
+
+点击案例跳转到代码。最后一列是可选扩展，示例本身无需第三方依赖。
+
+| 用途与实战案例 | 常用 API 与作用 | 可选第三方工具 |
+|---|---|---|
+| 自动化办公 · [E.6 按月打包部门报表](#office-zip) | `Path.glob` 匹配文件，`ZipFile.write` 保留相对路径 | openpyxl 的 `load_workbook`、`iter_rows` 读取 Excel |
+| 爬虫与数据采集 · [E.5 分页文章索引](#crawler) | `urlopen` 取页，`HTMLParser.feed` 解析，`urljoin` 补全链接 | requests、Beautiful Soup、Scrapy |
+| 后端服务 · [E.7 查询订单状态](#order-api) | `environ.get` 读取请求，`json.dumps` 编码响应，`start_response` 设置状态和响应头 | FastAPI 的 `@app.get`、`HTTPException` |
+| 数据处理 · [10.4 流式计算 CSV 平均分](#csv-average) | `csv.DictReader` 按列名取值，`int` 转换，`reader.line_num` 定位错误行 | pandas 的 `read_csv`、`to_numeric` |
+| 数据分析与可视化 · [E.8 每日销量趋势图](#sales-chart) | `Counter` 按日计数，`timedelta` 补齐日期，`max` 确定绘图比例 | pandas 的 `groupby`、Matplotlib 的 `bar` |
+| 自动化测试 · [A.6 成绩校验回归测试](#score-tests) | `subTest` 分组验证，`assertEqual` 检查结果，`assertRaisesRegex` 核对异常 | pytest 的 `mark.parametrize`、`raises` |
+| 运维与批处理 · [E.3 并发统计文件行数](#file-pool) | `ThreadPoolExecutor.map` 分发任务，`sum` 汇总 | psutil 的 `disk_usage`、`virtual_memory` 监控资源 |
+| 图像处理与机器学习 · [E.9 灰度图块分类](#image-classifier) | `fmean` 提取亮度特征，`min(key=...)` 找最近的类别中心 | OpenCV 的 `imread`、`cvtColor`，scikit-learn 的 `NearestCentroid` |
+
+**选型技巧**　已有 JSON 接口优先用 E.1，只有 HTML 列表再看 E.5。表格数据交换用 CSV，涉及 Excel 样式或公式时再考虑 openpyxl。
 
 ## 2　变量与简单类型 ｜ 名称绑定到对象
 
@@ -130,9 +127,9 @@ Java 的 `println` 默认换行，Python 用 `end=""` 可以取消换行。需�
 | `名字: 类型` | 仅标注，尚未绑定值时直接读取会报错 | `nickname: str` |
 | `type(x)`、`isinstance(x, T)` | 分别获取实际类型、检查是否属于指定类型或其子类 | `isinstance(3, (int, float))` 返回 True |
 
-标识符可含字母、数字和下划线，不能以数字开头，也不能使用保留关键字。名称区分大小写。变量和函数常用 `snake_case`，类名用 `PascalCase`，模块常量用 `MAX_SIZE`。常量大写是一种约定，运行时仍允许重新赋值。
+名字区分大小写，不能以数字开头或使用保留关键字。变量和函数用 `snake_case`，类用 `PascalCase`，常量用 `MAX_SIZE`，大写不限制赋值。
 
-Java 的 `var` 仍有静态类型。Python 中 `x = 1` 后可以再写 `x = "1"`，每个对象本身仍有明确类型，`"1" + 1` 会抛出 `TypeError`。类型标注供 IDE 和检查器使用，解释器通常不会据此校验实参。
+Java 的 var 仍有静态类型。Python 名称可重新绑定其他类型的对象。类型标注主要供静态检查，不会自动转换输入或校验实参。
 
 ```python
 a = [1]
@@ -157,7 +154,7 @@ assert a == [1, 2]
 
 ### 2.2　类型转换与数值边界
 
-**类型转换**根据源值构造目标类型的值。它不会改变原变量的绑定，只有把返回值重新赋给变量，后续读取才会得到转换结果。
+转换函数返回目标类型的值，原变量仍绑定原对象。
 
 | 语法 | 结果 | 易错点 |
 |---|---|---|
@@ -166,35 +163,27 @@ assert a == [1, 2]
 | `str(12)`、`bool("0")` | `"12"`、True | bool 做真值判断，不解析业务上的真假字符串 |
 | `bin(10)`、`oct(10)`、`hex(10)` | `"0b1010"`、`"0o12"`、`"0xa"` | 返回带前缀的字符串，`int("0xa", 0)` 可按前缀还原 |
 
-```python
-from math import ceil, floor, isclose
-
-raw = "12"
-assert int(raw) + 1 == 13 and raw == "12"
-assert (int(-2.9), floor(-2.9), ceil(-2.9)) == (-2, -3, -2)
-assert isclose(0.1 + 0.2, 0.3)
-```
+`int(-2.9)` 向零截断得到 -2，`math.floor(-2.9)` 向下取整得到 -3，`math.ceil(-2.9)` 向上取整得到 -2。
 
 ### 2.3　金额计算与舍入规则
 
-单价 10.5 元，重量 7.5，结算时减 5 元。类似 Java 的 BigDecimal，用十进制字符串构造金额，再按分舍入。
+用十进制字符串构造金额，类似 Java 的 BigDecimal。下面比较两种中点舍入规则。
 
 ```python
 from decimal import Decimal, ROUND_HALF_UP
 
-price, weight = Decimal("10.5"), Decimal("7.5")
-due = (price * weight - Decimal("5")).quantize(
-    Decimal("0.01"), rounding=ROUND_HALF_UP
-)
-assert f"应付 {due:.2f} 元" == "应付 73.75 元"
-assert round(2.5) == 2 and round(3.5) == 4
+amount = Decimal("2.345")
+cent = Decimal("0.01")
+assert amount.quantize(cent, rounding=ROUND_HALF_UP) == Decimal("2.35")
+assert round(amount, 2) == Decimal("2.34")  # 默认十进制上下文取偶
+
 ```
 
-`round` 正好遇到中点时取偶数。`Decimal(0.1)` 会带入已有的浮点误差。`:.2f` 控制显示位数，业务舍入规则应单独指定。
+`ROUND_HALF_UP` 恰好遇到中点时向远离零的方向舍入。`Decimal(0.1)` 会带入浮点误差。业务舍入用 `quantize` 明确指定，`:.2f` 只负责显示。
 
 ### 2.4　字符串、切片与编码
 
-**字符串**是不可变的 Unicode 码点序列。单引号和双引号都可定义字符串。Python 没有独立的 char 类型，`"abc"[0]` 得到长度为 1 的字符串。与 Java 的 UTF-16 代码单元索引不同，Python 的字符串索引按 Unicode 码点计算。
+str 是不可变的 Unicode 码点序列。索引按码点计数，区别于 Java 的 UTF-16 代码单元。单个字符仍是 str。
 
 | 语法 | 执行规则 | 示例结果 |
 |---|---|---|
@@ -217,13 +206,13 @@ assert name == "小林" and skills == ["Python", "Java"]
 
 ```
 
-切片 `s[start:stop:step]` 左闭右开，`s[-1]` 取末项。索引越界抛异常，切片会截到可用范围。`split()` 合并连续空白，`split(",")` 保留相邻逗号间的空字段。`strip("ab")` 从两端移除属于字符集合的字符，精确删除前缀用 `removeprefix`。查找失败时 `find` 返回 -1，`index` 抛 `ValueError`，仅判断存在用 `in`。
+索引越界抛 IndexError，切片自动截断。`split()` 合并空白，`split(",")` 保留空字段。查找失败时 `find` 返回 -1，`index` 抛 ValueError。`partition` 找不到分隔符时返回 `(原串, "", "")`。
 
 ### 2.6　字面量、对象身份与进制
 
-**字面量**是直接写入源码的值，例如 `123`、`0xff`、`"abc"`、`True`。对象身份由 `id(x)` 表示，在对象存活期间唯一且稳定。课件里的十六进制地址是示意，代码中用 `is` 比较身份。对象被回收后，旧 id 可能被其他对象复用。
+`123`、`0xff`、`"abc"` 都是字面量。`id(x)` 在对象存活期间唯一且稳定，回收后可能被复用。
 
-**进制**决定数字如何书写。同一整数的二进制、八进制和十六进制写法可混合计算。1 字节等于 8 位，十六进制的一位正好对应 4 个二进制位。Unicode 为字符分配码点，UTF-8 规定如何把码点编码成字节。
+1 字节等于 8 位，1 位十六进制数对应 4 个二进制位。Unicode 定义码点，UTF-8 将码点编码为字节。
 
 ```python
 assert 0b1111_1111 == 0o377 == 255 == 0xff
@@ -233,7 +222,7 @@ assert ord("中") == 0x4E2D and chr(0x4E2D) == "中"
 assert "中".encode("utf-8").hex() == "e4b8ad"
 ```
 
-数字字面量中的下划线用于分组，`1_000_000` 等于一百万。除了 int 和 float，Python 还内置复数 complex，用 j 表示虚部。令 `z = 3 + 4j`，则 `z.real` 为 3.0，`z.imag` 为 4.0，`abs(z)` 为 5.0。复数没有默认的大小排序，按模排序可指定 `key=abs`。
+数字可用下划线分组，如 `1_000_000`。复数 `z = 3 + 4j` 的实部为 3，虚部为 4，`abs(z)` 为 5。按模排序用 `key=abs`。
 
 ### 2.7　读懂旧式字符串格式与常用数值函数
 
@@ -247,17 +236,7 @@ assert "中".encode("utf-8").hex() == "e4b8ad"
 | `s.isupper()`、`s.islower()` | 至少有一个有大小写的字符，且这些字符全符合条件。`"A1".isupper()` 为真 |
 | `abs(x)`、`math.sqrt(x)` | 绝对值、实数平方根。负数传给 sqrt 抛 ValueError |
 
-```python
-import math
-
-assert ("%.2f" % 2.5) == "{:.2f}".format(2.5) == f"{2.5:.2f}"
-assert "JaVa".casefold() == "java"
-assert type(pow(2, 5)) is int and type(math.pow(2, 5)) is float
-assert pow(2, 5, 7) == 4           # 等价于 (2 ** 5) % 7
-assert math.sqrt(64) == 8.0
-```
-
-原课数字示例中 `from math import *` 会让同名的 math.pow 遮住内置 pow。显式写 `import math` 能保留两种调用方式。
+`pow(2, 5)` 返回整数 32，`math.pow(2, 5)` 返回浮点数 32.0。避免 `from math import *` 遮住内置 pow。
 
 ### 2.8　输入转换 · 能转换不代表符合业务规则
 
@@ -285,9 +264,7 @@ assert parse_switch("0") is False
 
 ## 3　运算符与表达式 ｜ 语法、求值顺序与返回值
 
-先读一行代码 `total = price * count + fee`。等号右边是**表达式**，求值后得到一个结果。`price` 和 `count` 是乘法的**操作数**，`*` 是**运算符**。先算乘法，再加上 fee，最后把结果赋给 total。
-
-下面的语法表中，`a`、`b`、`x` 代表可以替换的值或表达式。运算符的含义也取决于操作数类型，例如 `2 + 3` 得到整数 5，`"2" + "3"` 得到字符串 `"23"`。
+`total = price * count + fee` 先计算右侧表达式，再将结果绑定给 total。price 和 count 是乘法的操作数。
 
 ### 3.1　算术运算符
 
@@ -301,7 +278,7 @@ assert parse_switch("0") is False
 | `a % b` | 取余，整数运算中非零余数与除数同号 | `7 % 3` → `1`，`-7 % 3` → `2` |
 | `a ** b` | 幂运算，a 的 b 次方 | `2 ** 3` → `8`，`2 ** -1` → `0.5` |
 
-**为什么 `-7 % 3` 得到 2？** Java 的整数除法向零截断，`-7 / 3` 得到 -2，余数为 -1。Python 的 `-7 // 3` 向下取整得到 -3。根据 `被除数 = 商 × 除数 + 余数`，代入得到 `-7 = (-3) × 3 + 2`。
+Java 整数除法向零截断。Python 的 `-7 // 3` 向下取整得 -3，余数为 2，满足 `-7 == (-3) * 3 + 2`。
 
 ```python
 assert divmod(-7, 3) == (-3, 2)     # 同时取商和余数
@@ -340,7 +317,7 @@ if (n := len(rows)) > 0:
     assert n == 2
 ```
 
-普通赋值 `=` 是语句，`if n = len(rows):` 会报语法错误。海象运算符 `:=` 可以嵌入表达式，但左边只能是一个名字。注意括号位置，`if n := len(rows) > 0:` 会把比较结果 `True` 赋给 n。
+`:=`（海象运算符）左边只能是名字。`if n := len(rows) > 0:` 将比较结果赋给 n，空列表得到 False。要保留长度，写 `if (n := len(rows)) > 0:`。
 
 ### 3.3　比较运算符与身份运算符
 
@@ -350,19 +327,8 @@ if (n := len(rows)) > 0:
 | `a < b`、`a <= b`、`a > b`、`a >= b` | 小于、小于等于、大于、大于等于 | 与 Java 数值比较写法相同 |
 | `a is b`、`a is not b` | 两个名字是否指向同一对象、是否指向不同对象 | 类似 Java 对象引用的 `==`、`!=` |
 
-```python
-a, b = [90], [90]
-c = a
-assert a == b and a is not b     # 内容相同，分别创建
-assert a is c                    # 同一对象
-score = 85
-assert 0 <= score <= 100
-assert "10" < "2"                # 字符串按字典序比较
-assert int("10") > int("2")
-```
-
 - **链式比较**。`low <= x < high` 相当于 `low <= x and x < high`，但中间的 x 只求值一次。第一段为假时，后一段跳过。数学区间左闭右开可直接这样写。
-- **类型不同**。`"3" == 3` 得到 False，`"3" < 3` 会抛出 TypeError。用户输入的数字文本应先转换再比较。
+- `"10" < "2"` 按字典序为真。`"3" == 3` 为假，而 `"3" < 3` 抛 TypeError。
 - **判断空值**。写 `x is None` 或 `x is not None`。比较数字和字符串的值用 `==`，避免用 `is` 猜测对象是否被复用。
 
 ### 3.4　逻辑运算符与真值
@@ -391,33 +357,13 @@ assert not []                   # 空列表为假，取反得到 True
 
 对应 Java 的 `条件 ? 值1 : 值2`。Python 虽然把条件放在中间，执行时仍然先判断条件，再计算被选中的那一支。作为表达式，它可以直接用于赋值或 return。
 
-```python
-score = 75
-level = "及格" if score >= 60 else "未及格"
-assert level == "及格"
-
-timeout = 0                     # 0 表示不等待，None 才表示未设置
-assert (timeout or 30) == 30    # 误把有效的 0 换成默认值
-effective = 30 if timeout is None else timeout
-assert effective == 0
-```
-
-选择默认值时，先看业务是否允许 0、空字符串或空列表。所有假值都要替换时用 `x or default`，只在缺少值时替换用 `default if x is None else x`。
+`timeout = 0` 时，`timeout or 30` 会得到 30。若 0 表示不等待，写 `30 if timeout is None else timeout`。字典字段缺失的处理见 4.4。
 
 ### 3.6　成员运算符 ｜ 判断是否包含
 
 **语法**　`元素 in 容器` 判断存在，`元素 not in 容器` 判断不存在，结果均为布尔值。注意把待查元素写在左边。
 
-```python
-assert "tho" in "Python"              # 字符串查连续子串
-assert "Py" not in ["Python", "Java"] # 列表查完整元素
-assert 90 in {75, 90, 95}             # 集合查元素
-scores = {"小林": 90}
-assert "小林" in scores               # 字典默认查键
-assert 90 not in scores
-assert 90 in scores.values()          # 显式查值
-assert ("小林", 90) in scores.items() # 查键值对
-```
+`"Py" in "Python"` 查子串，`"Py" in ["Python"]` 查完整元素，前者真、后者假。`name in scores` 默认查键，查值用 `90 in scores.values()`，查键值对用 `(name, 90) in scores.items()`。
 
 列表和元组通常逐项比较。集合和字典按哈希查元素或键，适合频繁判断成员是否存在。对迭代器执行 `in` 会消耗已经检查过的元素，详见第 5 节。
 
@@ -482,7 +428,7 @@ assert 2 ** -2 == 0.25          # 幂的右侧允许直接写负指数
 assert (True or False and False) is True
 ```
 
-**实战读法**　遇到 `not disabled and score >= 60 or admin`，先按优先级补成 `((not disabled) and (score >= 60)) or admin`。此时只要 admin 为真，整个条件就成立。若要求禁用状态对管理员也生效，应写成 `not disabled and (score >= 60 or admin)`。括号直接表达了规则适用的范围。
+`not disabled and valid or admin` 允许禁用的管理员通过。若禁用规则适用于所有人，写 `not disabled and (valid or admin)`。
 
 ### 3.9　表达式排错 · 先按解释器的顺序加括号
 
@@ -508,14 +454,15 @@ assert (True or False and False) is True
 | `if 条件1:` 后跟若干 `elif 条件2:` | 从上到下判断，首次命中后跳过后续条件，可用 else 兜底 | 互斥的区间分级 |
 | 分支内再写 `if` | 只有进入外层代码块，才判断内层条件 | 先确认记录存在，再检查字段 |
 
-多个独立 `if` 可同时命中。`if / elif / else` 只走首个匹配分支。区间直接写 `0 <= score <= 100`，中间表达式只求值一次。
+多个独立 if 可以同时命中。需要互斥时用 elif。
 
 ### 4.2　案例 · 成绩分级和边界测试
 
 ```python
 def grade(score):
-    if not 0 <= score <= 100:
-        raise ValueError("成绩越界")
+    if type(score) is not int or not 0 <= score <= 100:
+        raise ValueError("成绩必须是 0～100 的整数")
+
     if score >= 90:
         return "优秀"
     elif score >= 60:
@@ -528,11 +475,11 @@ assert [grade(x) for x in (0, 59, 60, 89, 90, 100)] == [
 ]
 ```
 
-当 score 为 90 时，两个下限条件都为真。若先写 `score >= 60`，90 分就会提前落入“及格”。若希望同时打上“已通过”和“优秀”两个标签，应分别用两个 if 收集结果。
+90 分同时满足两个下限，必须先判断较高的一档。`type(score) is int` 还排除了布尔值，见 2.1。
 
 ### 4.3　结构化模式匹配
 
-**模式**描述数据应具备的形状，并可从中绑定变量。`match 表达式:` 先计算一次待匹配对象，下面依次写 `case 模式 if 守卫条件:`。模式成功后才计算可选的守卫，守卫为假就尝试下一项。没有命中且没有兜底时，整个语句结束。
+`match` 对目标求值一次，按顺序尝试各个 case。模式匹配后才计算可选的 if 守卫。首个成功分支执行后退出，全部落空时跳过。
 
 | 模式语法 | 作用 |
 |---|---|
@@ -586,7 +533,7 @@ assert update_limit(10, {"limit": 0}) == 0
 
 ### 5.1　循环的执行过程
 
-**循环**让一段代码重复运行。每次执行循环体称为一轮迭代。`while` 在每轮之前检查条件，`for` 在每轮开始时从可迭代对象取下一项。两者都可能一次也不执行。
+while 每轮先检查条件，for 每轮先取下一项。两者都可能执行零次。
 
 | 语法 | 执行规则 | Java 对照 |
 |---|---|---|
@@ -629,7 +576,7 @@ assert first_failed(["甲", "乙", "丙"], [None, 59, 40]) == "乙"
 assert first_failed([], []) == "无人不及格"
 ```
 
-`else` 与 for 对齐，表示“找完整个序列都没有 break”。`zip(strict=True)` 在取值时才检测长度，提前 break 可能使末尾的长度差异未被发现。必须预先验证两个列表等长时，先比较 len。
+循环 else 表示“未被 break 打断”。提前退出时 `zip(strict=True)` 可能尚未发现长度差异，必须预检时先比较两个列表的长度。
 
 ### 5.3　可迭代对象、迭代器与生成器
 
@@ -639,7 +586,7 @@ assert first_failed([], []) == "无人不及格"
 | 迭代器 | `next(it, default)` 取下一项，耗尽后返回给定默认值 | `iter(it)` 返回它自身，当前位置不会重置 |
 | 生成器 | `yield 值` 暂停并交出一个值，`(表达式 for x in xs)` 创建生成器表达式 | 是一种迭代器，继续取值才恢复执行 |
 
-用 Java 的 Iterable 和 Iterator 理解前两者。`iter(xs)` 取得迭代器，`next(it)` 取下一项，耗尽抛 `StopIteration`。`for` 自动处理结束信号。包含 `yield` 的普通函数调用后返回生成器，首次取值才进入函数体，每次暂停都会保留局部状态。
+类似 Java 的 Iterable 和 Iterator。`next(it)` 耗尽时抛 StopIteration，for 自动处理。生成器首次取值时才执行函数体，暂停后保留局部状态。
 
 ```python
 def factorials(n):
@@ -649,15 +596,16 @@ def factorials(n):
         yield product
 
 it = factorials(4)
-assert next(it) == 1
-assert list(it) == [2, 6, 24]
+first = next(it)
+rest = list(it)
+assert (first, rest) == (1, [2, 6, 24])
 assert list(it) == []
-assert sum(factorials(4)) == 33
+
 ```
 
-生成器和 Stream 都要留意一次性消费。再次遍历已耗尽的生成器只会得到空结果。要多次使用，可重新创建或在数据量可控时转为列表。
+已耗尽的生成器再次遍历得到空结果。要复用数据，可重新创建生成器，或在数据量可控时转成列表。
 
-**嵌套循环**中，外层每取一项，内层就按自己的规则遍历。`break` 只退出最近一层。第 6.7 节用二维列表演示两层循环如何对应推导式。
+嵌套循环的执行顺序见 6.7。
 
 ### 5.4　遍历陷阱 · 漏删元素和重复消费
 
@@ -670,8 +618,10 @@ xs[:] = [x for x in xs if x != 0]
 assert alias is xs and alias == [1, 2]
 
 it = iter([10, 20, 30])
-assert 20 in it
-assert list(it) == [30]       # 成员测试已经消费到 20
+found = 20 in it
+rest = list(it)
+assert found and rest == [30]   # 成员测试已消费到 20
+
 ```
 
 - 不需要保留旧引用时，直接赋给新变量即可。对字典批量删键，可遍历 `list(d)` 或用字典推导式构造结果。
@@ -681,14 +631,14 @@ assert list(it) == [30]       # 成员测试已经消费到 20
 
 ### 6.1　序列、映射与集合
 
-**容器**把多个对象组织在一起。序列按位置访问，允许重复。映射通过唯一的键查找值。集合记录互不重复的元素，适合判断归属和执行集合运算。选择时先考虑是否需要顺序、是否允许重复、是否要原地修改。
+选容器时先确定用位置还是键访问，再考虑顺序、重复值和可变性。
 
 | 类型 | 常见用途 | 操作与边界 |
 |---|---|---|
-| `list` | 类似 ArrayList，可变序列 | `append(x)` 加一项，`extend(xs)` 逐项追加，`pop()` 移除并返回末项。频繁从队首取用 `collections.deque.popleft()` |
+| `list` | 类似 ArrayList，可变序列 | 按位置读写，允许重复 |
 | `tuple` | 固定结构、返回多个值 | 单元素写 `(x,)`。元素引用固定，内部列表仍可修改 |
-| `dict` | 按插入顺序遍历的映射 | `d[k]` 缺键抛 `KeyError`，`d.get(k, default)` 仅在缺键时返回默认值。`items()` 遍历键值对 |
-| `set` | 去重、成员检测、集合运算 | 空集为 `set()`，`{}` 是字典。交集 `a & b`，差集 `a - b`，并集 `a.union(b)`。删除不存在的元素时 `discard` 不报错 |
+| `dict` | 按插入顺序遍历的映射 | `d[k]` 缺键抛 KeyError，`items()` 遍历键值对 |
+| `set` | 去重、成员检测、集合运算 | 空集为 `set()`，`{}` 是字典 |
 
 字典键和集合元素必须可哈希。与 Java 的 equals/hashCode 约定相似，相等对象必须有相同哈希，作为键期间哈希应稳定。元组需要所有成员都可哈希才能作键。`True` 和 `1` 会命中同一个键。
 
@@ -710,7 +660,8 @@ assert xs == [1, 2, [3, 4]]
 tail = xs.pop()
 xs.extend(tail)
 xs.remove(1)                    # 删掉值 1
-assert xs.pop(1) == 3           # 删掉索引 1 的元素
+removed = xs.pop(1)              # 删除索引 1 的元素
+assert removed == 3
 pair = ("甲", xs)
 pair[1].append(5)
 assert pair == ("甲", [2, 4, 5])
@@ -741,7 +692,7 @@ assert expected ^ present == {"乙", "丙"}
 
 ### 6.4　推导式 ｜ 从旧数据生成新容器
 
-**推导式**把遍历、筛选、映射写在一个表达式里。读 `[表达式 for x in 来源 if 条件]` 时先看 for 从哪里取值，再看 if 保留哪些元素，最后看最左侧如何转换。类似 Java Stream 的 filter、map 和收集操作。
+按 for 取值、if 过滤、左侧表达式转换的顺序理解推导式，类似 Stream 的 filter、map 和收集。
 
 ```python
 scores = [50, 80, 80, 90]
@@ -771,36 +722,28 @@ ranking = sorted(passed.items(), key=lambda pair: -pair[1])
 assert ranking[:2] == [("小林", 90), ("小周", 90)]
 ```
 
-`Counter` 避免每个分数都重新扫描列表。`defaultdict(list)` 在下标读取缺键时创建新列表，`get` 不触发工厂。`sorted` 返回新列表，排序稳定，平分保留输入顺序。`list.sort()` 修改原列表并返回 `None`。
+Counter 一次计数。defaultdict 的下标访问会为缺键调用工厂，get 不会。排序稳定，同分保留原顺序。`sorted` 返回新列表，`list.sort()` 原地修改并返回 None。
 
 ### 6.6　浅拷贝与深拷贝 ｜ 二维列表为什么会整列一起变？
 
 **浅拷贝**新建外层容器并复用元素引用。**深拷贝**递归复制嵌套对象，并记录已经复制过的对象，所以原来共享的子对象在副本内部仍可能共享。要得到彼此独立的行，应在初始化时分别创建。
 
 ```python
-bad = [[0] * 3] * 2
-bad[0][1] = 9
-assert bad[1][1] == 9             # 同一个行对象被引用两次
-grid = [[0] * 3 for _ in range(2)]
-copy = grid.copy()
-copy[0][1] = 9
-assert grid == [[0, 9, 0], [0, 0, 0]]
-```
-
-列表乘法重复引用。推导式为每行创建新列表，但 `copy()` 或 `[:]` 只复制最外层。二维数字表可用 `[row.copy() for row in grid]`，需要递归复制嵌套对象时再考虑 `copy.deepcopy`。
-
-用一个实验区分“与原表隔离”和“副本内各行独立”。
-
-```python
 from copy import deepcopy
 
-original = [[0]] * 2
-clone = deepcopy(original)
+grid = [[0] * 3 for _ in range(2)]   # 每行独立
+shallow = grid.copy()
+shallow[0][1] = 9
+assert grid == [[0, 9, 0], [0, 0, 0]]
+
+shared = [[0]] * 2                  # 两行引用同一列表
+clone = deepcopy(shared)
 clone[0][0] = 9
-assert original == [[0], [0]]      # 副本与原表隔离
-assert clone == [[9], [9]]         # 副本内两行仍然共享
-assert clone[0] is clone[1]
+assert shared == [[0], [0]]        # 与原表隔离
+assert clone == [[9], [9]]         # 副本内仍共享行
 ```
+
+二维数字表要逐行独立复制，可用 `[row.copy() for row in grid]`。
 
 ### 6.7　嵌套遍历、切片赋值与容器方法
 
@@ -830,7 +773,7 @@ assert values == [6, 7, 8]
 
 ### 6.8　字典与排序 · 默认值何时创建？
 
-**高频误解**　`cache.get(key, load())` 即使命中也会执行 load，因为调用方法前已经计算了实参。`setdefault(key, load())` 同样如此。与 Java 的 `computeIfAbsent` 对照，Python 这里接收的是已经算出的值。昂贵操作应放在缺键分支。
+`get(k, load())` 和 `setdefault(k, load())` 即使命中也会先调用 load。昂贵操作应放进缺键分支。
 
 ```python
 cache = {"A": None}
@@ -845,8 +788,9 @@ def lookup(key):
         cache[key] = load(key)
     return cache[key]
 
-assert lookup("A") is None
-assert lookup("B") == lookup("B") == "b"
+values = lookup("A"), lookup("B"), lookup("B")
+assert values == (None, "b", "b")
+
 assert calls == ["B"]
 ```
 
@@ -905,9 +849,9 @@ assert parse("无") == ["转换失败", "清理"]
 
 若传入 None，`int(None)` 触发 TypeError。当前 except 只匹配 ValueError，因此先执行 finally，再将 TypeError 交给调用方，不会执行末尾的 return。
 
-- `else` 仅在 try 正常走到末尾时执行，里面抛出的异常不会被同组 except 捕获。缩小 try 范围能避免误吞后续逻辑的错误。
+- 把可能失败的操作留在 try，成功后的工作放在 else。else 中的错误不会被同组 except 捕获。
 - `except` 中单写 `raise` 原样重抛。`raise ... from exc` 建立异常链。看 traceback 先读末行，再沿调用栈定位自己的代码，有异常链时回看原始原因。
-- `finally` 适合清理，避免在其中 return 覆盖原结果或压掉异常。文件等资源优先用 `with`。避免裸 `except:`，它连用户中断也会捕获。
+- `except Exception` 不捕获 KeyboardInterrupt、SystemExit 等直接继承 BaseException 的异常。避免裸 `except:` 意外吞掉退出信号。
 
 ### 7.3　自定义异常与异常链
 
@@ -939,9 +883,9 @@ else:
 
 **断点**让程序暂停，以便查看变量和调用栈。用上例中的第二行空白文本复现错误。
 
-1. 在 PyCharm 给 `result.append(...)` 所在行设置条件断点 `line_no == 2`。使用终端时，可在 try 前临时加入 `if line_no == 2: breakpoint()`。
-2. 查看 `repr(raw)`、`raw.strip()` 和 `result`，此时分别为 `'  '`、`''` 和 `[90]`。调试器中单步越过该行就会进入异常分支。
-3. 与调用方约定空白行应跳过还是报错，再把选择写成测试。真实导入若含敏感字段，错误信息只记录行号和字段名。
+1. 在 `result.append(...)` 处加条件断点 `line_no == 2 and not raw.strip()`，定位失败用例。
+2. 此时 `repr(raw)` 为 `'  '`，`raw.strip()` 为空串，result 为 `[90]`。单步执行会进入 except。
+3. 将约定写成测试。真实数据含敏感字段时只记录行号和字段名。
 
 ### 7.5　异常处理 · 捕获范围决定你会隐藏哪些错误
 
@@ -969,16 +913,7 @@ def 函数名(形参: 参数类型 = 默认值) -> 返回类型:
 
 类型标注、默认值和 return 都可以省略。`->` 描述预期的返回类型。`return` 立即结束当前函数的正常执行，若存在待执行的 finally，会先完成清理。
 
-```python
-def discount(price: int, rate: float = 0.8) -> float:
-    return price * rate
-
-calculate = discount
-assert calculate(100) == 80.0
-assert discount(rate=0.5, price=100) == 50.0
-```
-
-`calculate = discount` 绑定函数对象，`calculate(100)` 才执行函数体。位置实参按顺序匹配，关键字实参按名字匹配。同一形参不能被赋值两次，例如 `discount(100, price=90)` 会抛 TypeError。
+`fn` 是函数对象，`fn()` 才发起调用。位置实参按顺序匹配，关键字实参按名字匹配。同一形参传两次会抛 TypeError。
 
 ### 8.1　读懂函数签名
 
@@ -1011,8 +946,10 @@ def add(x, items=None):
     return items
 
 given = []
-assert add(1, given) is given and given == [1]
-assert add(2) == [2] and add(3) == [3]
+result = add(1, given)
+assert result is given and given == [1]
+extra = add(2), add(3)
+assert extra == ([2], [3])
 ```
 
 这里写 `items = items or []` 会丢掉调用方传来的空列表。形参拿到同一对象，原地修改对外可见，重新赋值只影响局部名称。
@@ -1042,8 +979,10 @@ def make_averager():
 
 a = make_averager()
 b = make_averager()
-assert [a(50), a(30), a(10)] == [50, 40, 30]
-assert b(100) == 100
+history = [a(50), a(30), a(10)]
+other = b(100)
+assert history == [50, 40, 30] and other == 100
+
 assert a.__code__.co_freevars == ("nums",)
 ```
 
@@ -1067,7 +1006,8 @@ def make_averager():
     return averager
 
 avg = make_averager()
-assert [avg(x) for x in (50, 30, 10)] == [50, 40, 30]
+history = [avg(x) for x in (50, 30, 10)]
+assert history == [50, 40, 30]
 ```
 
 | 内层代码 | Python 如何处理 |
@@ -1094,20 +1034,20 @@ assert [f() for f in late] == [2, 2, 2]
 assert [f() for f in fixed] == [0, 1, 2]
 ```
 
-左边三个函数都在**调用时**读取同一个 i，循环结束时它等于 2。右边 `i=i` 左侧是形参，右侧在**定义时**取当前对象作为默认值。这和可变默认参数是同一条规则。默认值保存引用，后续修改可变对象仍然可见。若回调框架会传入位置参数，考虑用外层工厂 `def bind(i): return lambda: i`，避免默认值被覆盖。
+late 在调用时读取同一个 i。fixed 的 `i=i` 在定义时保存当前引用，后续修改可变对象仍可见。若不能让调用者覆盖默认值，可用工厂 `def bind(i): return lambda: i`。
 
 ### 8.5　装饰器 ｜ 从课堂的开始、结束日志推导 @
 
-**装饰器**是一种可调用对象。它接收被装饰的函数或类，返回一个对象供原名称使用。常见做法是返回一个包装函数，在调用业务逻辑前后执行额外操作。
+装饰器接收函数或类，将返回的对象绑定到原名称。最常见的做法是返回包装函数。
 
 | 写法 | 等价关系与用途 |
 |---|---|
 | 在函数定义上方写 `@deco` | 定义完成后执行相当于 `f = deco(f)` 的绑定 |
-| 写 `@deco("参数")` | 先用参数生成装饰器，再把函数交给它 |
+| `@deco("参数")` | 先用配置生成装饰器，见 8.6 |
 | 上方写 `@a`，下方写 `@b` | 包装结果相当于 `f = a(b(f))` |
 | 在类定义上方写 `@deco` | 装饰器接收类对象，例如第 11 章的 dataclass |
 
-先去掉语法糖。目标是让加法执行前后都有记录，同时保留返回值、关键字参数和异常行为。
+先手动包装加法函数，观察返回值、关键字参数和异常如何传递。
 
 ```python
 from functools import wraps
@@ -1127,7 +1067,8 @@ def add(a, b):
 
 original = add
 add = begin_end(add)
-assert add(2, b=3) == 5
+result = add(2, b=3)
+assert result == 5
 assert add.__name__ == "add" and add.__wrapped__ is original
 ```
 
@@ -1140,7 +1081,7 @@ assert add.__name__ == "add" and add.__wrapped__ is original
 | 调用原函数 | 展开参数，得到 5，finally 打印结束，然后调用方收到 5 |
 | 原函数抛异常 | finally 仍执行，异常继续向外传播。“结束”只表示退出，不能当成成功 |
 
-**和 Spring AOP 的联系**　包装逻辑类似 around advice。Python 的 `@` 会直接调用装饰器，把返回对象绑定给函数名，无需容器扫描。调用事先保存的 original 会绕过这层包装。Java 注解本身提供元数据，具体行为取决于处理它的工具或框架。
+**Java 对照**　类似 Spring AOP 的环绕通知。Python 在定义时直接应用装饰器，无需容器扫描。调用原先保存的 original 会绕过包装。
 
 `@wraps(fn)` 复制名称、文档等元数据并设置 `__wrapped__`，方便调试与 `inspect.signature` 追溯原签名。它不会自动转发实参或返回值。少写内层 return，调用方会收到 None。少写外层 return，被装饰的名字就会绑定到 None。
 
@@ -1173,7 +1114,8 @@ def divide(a, b):
 
 assert events == ["求值 A", "求值 B", "包装 B", "包装 A"]
 events.clear()
-assert divide(6, 2) == 3
+result = divide(6, 2)
+assert result == 3
 assert events == ["进入 A", "进入 B", "业务", "退出 B", "退出 A"]
 events.clear()
 try:
@@ -1184,9 +1126,9 @@ else:
     raise AssertionError("异常应继续传播")
 ```
 
-记住三个输入和三个输出。`trace(label)` 接收配置，返回装饰器。`decorate(fn)` 接收函数，返回包装函数。`wrapper(*args, **kwargs)` 接收业务参数，返回业务结果。装饰器表达式从上往下求值，包装从下往上应用，最终结构为 `A(B(原函数))`。
+`trace(label)` 返回装饰器，`decorate(fn)` 返回包装函数，`wrapper` 返回业务结果。表达式自上而下求值，包装自下而上应用，最终为 `A(B(原函数))`。
 
-**顺序会改变业务含义。** 把日志放在缓存外层，每次调用都会记录。放在缓存内层，只在缓存未命中并真正计算时记录。同步包装器直接调用 `async def` 只会得到协程对象，若要统计异步执行耗时，包装器也要用 `async def`，并在 try 中 `return await fn(*args, **kwargs)`。
+日志放在缓存外层会记录每次调用，内层只记录实际计算。计时异步函数时，包装器也应使用 async def 并执行 `return await fn(*args, **kwargs)`。
 
 ### 8.7　高阶函数与递归 ｜ 上台阶
 
@@ -1204,11 +1146,13 @@ from functools import reduce
 
 passed = filter(lambda n: n >= 60, [50, 60, 80])
 squares = map(lambda n: n * n, passed)
-assert reduce(lambda total, n: total + n, squares, 0) == 10000
-assert list(squares) == []       # 已被 reduce 消费
+total = reduce(lambda total, n: total + n, squares, 0)
+assert total == 10000
+assert list(squares) == []
+
 ```
 
-`[x*x for x in xs if x > 0]` 直接得到列表，`sum(x*x for x in xs if x > 0)` 逐个消费。通用折叠可用 `functools.reduce`，求和、乘积优先看 `sum`、`math.prod`。
+求和、乘积优先用 `sum`、`math.prod`。
 
 **递归**指函数在求解时直接或间接调用自身。先确定无需再调用的终止条件，再保证每次调用都向它靠近。以下例子还会用到缓存装饰器，观察它如何减少重复调用。
 
@@ -1217,27 +1161,29 @@ assert list(squares) == []       # 已被 reduce 消费
 ```python
 from functools import cache
 
+def check_steps(n):
+    if type(n) is not int or n < 0:
+        raise ValueError("台阶数必须是非负整数")
+
 @cache
 def ways(n: int) -> int:
-    if n < 0:
-        raise ValueError("台阶数不能为负")
-    if n < 2:
-        return 1
-    return ways(n - 1) + ways(n - 2)
+    check_steps(n)
+    return 1 if n < 2 else ways(n - 1) + ways(n - 2)
 
-def iterative(n):
-    if n < 0:
-        raise ValueError("台阶数不能为负")
+def iterative(n: int) -> int:
+    check_steps(n)
     a, b = 1, 1
     for _ in range(n):
         a, b = b, a + b
     return a
 
-assert ways(10) == iterative(10) == 89
+count = ways(10)
+assert count == iterative(10) == 89
 assert ways.cache_info().hits > 0
+
 ```
 
-递归调用时名字 ways 已经指向缓存包装器，所以子问题也命中缓存。`@cache` 要求参数可哈希，缓存无容量上限，可用 `cache_clear()` 清空。缓存减少重复计算，递归深度依然随 n 增长。迭代版只保留相邻两项，适合较大的 n。
+递归调用也经过缓存。`@cache` 要求参数可哈希、无容量上限，可用 `cache_clear()` 清空。缓存减少重复计算，不能降低递归深度。大 n 优先用迭代版。
 
 ### 8.8　常用内置函数与空输入
 
@@ -1249,38 +1195,13 @@ assert ways.cache_info().hits > 0
 | `max(xs, key=函数, default=None)` | 按键返回最大元素本身，并列时返回首个，空输入用默认值。min 同理 |
 | `sum(xs, start)` | 从 start 开始累加，省略时从 0 开始 |
 
-**案例 · 审核成绩单**。要求至少提交一条且全部及格。Java Stream 中的 anyMatch、allMatch、filter 加 findFirst 可以分别用以下写法表达。
-
-```python
-def review(rows):
-    passed = bool(rows) and all(score >= 60 for _, score in rows)
-    first_fail = next((name for name, score in rows if score < 60), None)
-    best = max(rows, key=lambda row: row[1], default=None)
-    return passed, first_fail, best
-
-assert all([]) and not any([])
-assert review([]) == (False, None, None)
-assert review([("甲", 0), ("乙", 95), ("丙", 95)]) == (False, "甲", ("乙", 95))
-```
-
-这里约定 rows 是列表，会重复遍历。传入生成器时，即使它没有元素，`bool(rows)` 通常也为真，而且前一次查询会消费数据。只能读一遍的数据应在同一个循环里维护各项结果。
+**空输入陷阱**　若要求至少一条记录且全员及格，对分数列表写 `bool(scores) and all(x >= 60 for x in scores)`。生成器即使耗尽也通常为真，应在一次遍历中同时统计人数和结果。
 
 ### 8.9　查看命名空间与函数文档
 
 `globals()` 返回当前模块的全局命名空间，`locals()` 给出当前局部名称的映射。它们适合观察变量来源。在函数体中应直接赋值修改局部变量，不依赖修改 locals 返回的字典生效。
 
-```python
-course = "Python"
-
-def describe(course):
-    """依次给出形参和模块中同名变量的值。"""
-    return locals()["course"], globals()["course"]
-
-assert describe("Java") == ("Java", "Python")
-assert "形参" in describe.__doc__
-```
-
-参数遮住了模块同名变量，直接读 course 会得到 Java。排查同名函数时还可查看 `fn.__module__`、`fn.__qualname__`，交互环境里用 `help(fn)` 阅读签名和文档。
+函数参数会遮住模块同名变量。查看函数来源与说明用 `fn.__module__`、`fn.__qualname__`、`fn.__doc__` 或 `help(fn)`。
 
 ### 8.10　函数与缓存 · 调用时机和返回值共享
 
@@ -1311,7 +1232,7 @@ assert fields("name, score") == ("name", "score")
 
 ### 9.1　模块、包与导入语法
 
-**模块**是有独立命名空间的代码单元。**包**是可以包含子模块的模块。**分发包**是 pip 安装的项目，安装名和 import 名可能不同。与 Java 的 import 相比，Python 的 import 是可执行语句，查找并加载模块后会在当前作用域绑定名称。
+模块有独立的命名空间。包可包含子模块。pip 安装的项目名可能与导入名不同。Python 的 import 会执行查找、加载和名称绑定。
 
 | 语法 | 当前作用域获得的名字 | 调用示例 |
 |---|---|---|
@@ -1321,15 +1242,7 @@ assert fields("name, score") == ("name", "score")
 | `from math import sqrt as root` | 函数的本地别名 root | `root(9)` |
 | `from .stats import average` | 当前包的 stats 模块中的 average | `average(stream)` |
 
-```python
-import math
-import math as m
-from math import sqrt as root
-
-assert m is math
-assert root is math.sqrt
-assert root(9) == 3.0 and "sqrt" in dir(m)
-```
+`as` 只改变本地名称。`import math as m` 后可用 `dir(m)` 查看模块属性。
 
 ### 9.2　包的目录结构、模块缓存与入口
 
@@ -1343,10 +1256,10 @@ project/
         main.py
 ```
 
-在 `main.py` 中用 `from .stats import average`，从 project 目录执行 `python -m grades.main`。直接运行 `python grades/main.py` 时，解释器可能缺少解析相对导入所需的包上下文。
+在 main.py 用 `from .stats import average`，从 project 目录运行 `python -m grades.main`，保留相对导入所需的包上下文。
 
 - 首次导入通常执行模块顶层语句，后续按模块名从 `sys.modules` 复用。函数定义、默认值求值和装饰器应用都可能在导入阶段发生。避免顶层直接读文件、连接服务或启动任务。
-- `import stats as st` 后通过 `st.average` 访问当前属性。`from stats import average` 将当时的对象绑定到本地名，之后模块重新赋值不会自动更新这个名字。避免 `import *`。
+- `import stats as st` 每次通过 `st.average` 查属性。`from stats import average` 只绑定当时的对象，测试替换见 9.6。
 - 循环导入时，另一方可能还没执行到所需的定义。优先把共享模型抽到独立模块。遇到意外导入，检查 `sys.path` 和模块的 `__file__`，例如项目里的 `csv.py` 可能遮蔽标准库。
 - `if __name__ == "__main__":` 保护入口。下面这段直接运行时执行检查，作为模块导入时只提供函数。
 
@@ -1363,9 +1276,9 @@ if __name__ == "__main__":
 
 ### 9.3　标准库的选择与常用语法
 
-**标准库**随 Python 发行，通常直接导入。**第三方库**由独立项目提供，需要安装到当前解释器使用的环境中。定位导入错误时，先分清 `ModuleNotFoundError`（模块找不到）和 `ImportError` 中的 `cannot import name`（指定名称导入失败）。
+标准库随解释器发行。缺模块时检查环境和搜索路径，找不到模块中的指定名称时检查导出及循环导入。
 
-| 原课标准库 | 常用入口 |
+| 模块 | 常用入口 |
 |---|---|
 | `re` | `search` 查首个命中，`match` 从开头匹配，`fullmatch` 要求完整匹配。原始字符串 `r"\d+"` 减少反斜杠转义 |
 | `random`、`math` | `choice` 从非空序列抽取，`randint(a, b)` 包含两端。`ceil` 向上取整，`floor` 向下取整 |
@@ -1374,21 +1287,18 @@ if __name__ == "__main__":
 
 ### 9.4　自定义模块、包的导出与运行环境
 
-拆分文件时，明确模块对外提供哪些名字，以及哪些代码只应在直接运行时执行。
-
 | 写法 | 使用场景 |
 |---|---|
-| `import tool` 后调用 `tool.max_num(1, 5, 10)` | 保留名称来源。最大值实现可直接用 `return max(a, b, c)`，处理并列值 |
 | 在 `hello/__init__.py` 中写 `from .a import greet` | 包初始化时将子模块函数公开为 `hello.greet`。仅导入包不保证自动加载全部子模块 |
 | `__all__ = ["greet"]` | 定义星号导入时公开的名称，无法阻止显式访问其他名字 |
 | `sys.argv[1:]`、`sys.platform` | 查看入口名之后的参数列表、平台标识。参数解析见 A.1 |
 | `sys.modules.get("math")`、`pprint.pformat(obj)` | 检查已加载模块、将嵌套数据排版成便于调试的字符串 |
 
-第三方库示例 `import numpy as np` 需要先在目标环境执行 `python -m pip install numpy`。排查安装位置用 `python -m pip show numpy`，可与 `sys.executable` 交叉核对。本文的可执行示例均使用标准库。
+安装第三方包示例为 `python -m pip install numpy`。确认解释器路径见 1.6。
 
 ### 9.5　外部程序调用 · 读取输出与退出状态
 
-入门目录的 cmd_run.py 使用 `os.popen` 逐行监听持续运行的命令。若只需执行一次并拿回结果，使用 `subprocess.run` 可以同时处理标准输出、错误输出、超时和退出码，类似 Java ProcessBuilder。这里用本机解释器作为子进程，不依赖网络。
+`subprocess.run` 类似 Java ProcessBuilder，可捕获输出、设置超时并检查退出码。下面启动本机解释器。
 
 ```python
 import subprocess
@@ -1410,11 +1320,11 @@ else:
     raise AssertionError("应收到非零退出码")
 ```
 
-参数列表逐项传递，含空格的路径也作为一项。`check=True` 把非零退出码转成异常，超时会抛 `TimeoutExpired`。这里的 `-c` 仅演示固定源码，不要将外部输入当作源码。连续输出可改用 `Popen` 迭代 stdout，同时安排进程停止和等待退出，避免无限积累输出。
+命令与参数逐项传入。非零退出码配合 `check=True` 触发 CalledProcessError，超时抛 TimeoutExpired。不要把外部输入当作 `-c` 源码。
 
 ### 9.6　测试技巧 · 替换代码实际查找的名称
 
-假设 orders.py 里写了 `from pricing import quote`，模块导入时已将函数绑定到 `orders.quote`。之后只修改 `pricing.quote`，orders 中已有的绑定仍指向原函数。使用 `unittest.mock.patch` 时，先看调用处如何取到对象。
+`patch` 应替换调用处查找的名称。下面假定 orders 和 pricing 都是顶层模块。
 
 | orders.py 中的写法 | 调用处 | 测试中应替换的位置 |
 |---|---|---|
@@ -1422,60 +1332,59 @@ else:
 | `import pricing` | `pricing.quote(item)` | `patch("pricing.quote")`，通过模块属性查找 |
 | `from pricing import quote as get_price` | `get_price(item)` | `patch("orders.get_price")` |
 
-以上假设模块位于顶层，包内模块要写完整导入路径。若写成 `def total(item, lookup=quote):`，默认值在定义时已经保存。测试时直接传入 `lookup=fake_quote` 更清楚，也无需改动模块全局状态。
+若签名为 `def total(item, lookup=quote):`，默认值已保存函数对象。测试时显式传入 `lookup=fake_quote`。
 
 ## 10　文件与 I/O ｜ 用 CSV 成绩表验证前面的知识
 
 ### 10.1　路径、文件对象与打开模式
 
-**路径**描述文件的位置。**文件对象**是打开后得到的读写接口，内部维护当前位置。**文本流**按编码在字节与 str 之间转换，**二进制流**直接读写 bytes。Java 中可分别类比 Reader/Writer 和 InputStream/OutputStream。
+文件对象维护读写位置。文本流处理 str，类似 Reader/Writer。二进制流处理 bytes，类似 InputStream/OutputStream。
 
-**语法**　`open(路径, mode="r", encoding="utf-8")` 或 `路径对象.open("r", encoding="utf-8")` 返回一个打开的文本文件对象。二进制模式写作 `open(路径, "rb")`，不传 encoding。
+文本用 `open(path, encoding="utf-8")` 或 `path.open(encoding="utf-8")`，二进制用 `open(path, "rb")`，不传编码。
 
-`Path("data.csv")` 相对当前工作目录解析。若资源与脚本同目录，脚本里可用 `Path(__file__).resolve().parent / "data.csv"`。交互环境中可能没有 `__file__`。
+相对路径以当前工作目录为起点，见 1.5。
 
 | 操作 | 行为 |
 |---|---|
 | `r`、`w`、`a`、`x` | 读取、创建或截断、追加、仅新建。`w` 在打开成功时就清空已有文件 |
 | `b`、`+` | 前者选择二进制模式读写 bytes，后者增加读写能力，例如 `r+` 不截断 |
-| `read()`、`readline()`、`readlines()` | 全部、单行、所有行列表。大文件优先 `for line in f`。文本模式 EOF 返回空字符串，空白行可能是 `"\n"` |
-| `tell()`、`seek()` | 文本模式位置可作为恢复位置的标记，不宜直接当字符下标运算。按字节定位用二进制模式 |
 
 ### 10.2　游标与读写方法
 
 | 语法 | 操作与返回值 |
 |---|---|
-| `f.read(n)` | 从当前位置最多读取 n 个字符或字节，并向后移动 |
-| `f.readline()` | 读到下一处换行或文件末尾，通常保留换行符 |
+| `f.read(n)` | 最多读取 n 个字符或字节。省略 n 时读取剩余全部内容 |
+| `f.readline()`、`f.readlines()` | 单行或剩余行列表。文本流末尾返回空串，空白行可能是 `"\n"`。大文件用 `for line in f` |
 | `f.write(data)` | 写入数据并返回写入的字符数或字节数，不自动换行 |
 | `f.writelines(lines)` | 依次写入各项，不自动插入分隔符，返回 None |
-| `f.seek(0)`、`f.tell()` | 回到文件开头、查询当前位置 |
+| `f.seek(0)`、`f.tell()` | 回到开头、查询位置。文本流位置可用于恢复读取，不宜当字符下标 |
 | `f.close()` | 关闭流并释放资源，关闭后不能继续读写 |
 
 ```python
 from io import StringIO
 
 with StringIO() as f:
-    assert f.write("甲\n乙") == 3
-    assert f.read() == ""          # 写完时游标在末尾
+    written = f.write("甲\n乙")
+    end = f.read()
     f.seek(0)
-    assert f.readline() == "甲\n"
-    assert f.read() == "乙"
-    assert f.read() == ""
+    first, rest = f.readline(), f.read()
+    assert written == 3 and end == ""
+    assert (first, rest) == ("甲\n", "乙")
+
 assert f.closed
 ```
 
 ### 10.3　上下文管理器与资源释放
 
-**上下文管理器**把进入和离开代码块时要做的事情封装在一个对象里。`with 表达式 as 名字:` 先计算表达式获取管理器，再执行进入操作，随后运行缩进块。
+`with expr as x:` 调用管理器的 `__enter__`，把返回值绑定给 x。成功进入后，即使 return 或抛异常也会调用 `__exit__`，后者返回真值可抑制异常。具体清理动作由管理器决定。普通文件会关闭，SQLite 连接处理事务但不自动关闭，见 E.2。
 
-`with` 类似 try-with-resources。进入时调用 `__enter__`，它的返回值绑定给 as 后的变量。成功进入后，即使代码块 return 或抛异常也会调用 `__exit__`。后者返回真值可以抑制异常，普通文件上下文会关闭文件并让异常继续传播。
+<a id="csv-average"></a>
 
 ### 10.4　综合案例 · 按列名流式计算平均分
 
-**CSV** 用行表示记录、列表示字段。`csv.reader(f)` 逐条返回字段列表，`csv.DictReader(f)` 默认读取第一条记录作为列名，随后逐条返回字典。读取的普通字段默认是字符串，即使文件里写着 90，也要在计算前转换。`csv.writer(f).writerow(一行)` 写一条记录，`writerows(多行)` 批量写入。
+`csv.reader` 逐条产生字段列表。`DictReader` 默认把首条记录作为列名，后续按列名取值，避免依赖列顺序。
 
-原版用 `i[2]` 取第三列，再把所有分数放入列表。现在约定按“成绩”列读取，允许 0 分，拒绝非整数和越界值，空数据返回 None。拆成两层，解析函数只依赖文本流，文件路径和编码交给调用方。这样还能直接拿内存字符串做测试。
+**输入约定**　空文件、缺少或重复“成绩”列均报错。表头合法且无数据记录时返回 None。空白物理行由 DictReader 跳过。成绩按 `int` 的十进制文本规则解析，允许空白、正负号和合法的位间下划线，转换后须在 0～100 之间。
 
 ```python
 import csv
@@ -1501,13 +1410,15 @@ def average(stream: TextIO) -> float | None:
         count += 1
     return total / count if count else None
 
-assert average(StringIO("成绩\n")) is None
-assert average(StringIO("成绩\n0\n")) == 0
-for bad in ("缺考", "101", "-1"):
+for text, expected in [("成绩\n", None), ("成绩\n0\n", 0), ("成绩\n1_0\n", 10)]:
+    value = average(StringIO(text))
+    assert value == expected
+
+for bad in ("", "姓名", "成绩,成绩", "姓名,成绩\n甲,", "成绩\n101", "成绩\n缺考"):
     try:
-        average(StringIO(f"姓名,成绩\n小林,{bad}\n"))
-    except ValueError as exc:
-        assert "第 2 行" in str(exc)
+        average(StringIO(bad))
+    except ValueError:
+        pass
     else:
         raise AssertionError(bad)
 
@@ -1516,17 +1427,18 @@ with TemporaryDirectory() as folder:
     with path.open("w", encoding="utf-8-sig", newline="") as f:
         csv.writer(f).writerows([["姓名", "成绩"], ["林,甲", 90], ["乙", 70]])
     with path.open("r", encoding="utf-8-sig", newline="") as f:
-        assert average(f) == 80
+        result = average(f)
+    assert result == 80
 ```
 
 - `newline=""` 把换行处理交给 csv 模块。姓名里的逗号由读写器处理，手动 `split(",")` 会把它拆错。`utf-8-sig` 读取时兼容有无 UTF-8 BOM 的文件。
 - `reader.line_num` 记录读过的物理行数，含换行的引号字段会跨行。这里报出当前记录的结束行。示例遇到第一条错误即停止。
-- 和 8.3 用相同的两个累加量。这里仅在文件读完后需要结果，局部变量已经够用。若每来一个分数就要把当前平均值返回给调用者，再选择闭包。
+- 若要求纯 ASCII 数字，转换前检查 `raw is not None and raw.isascii() and raw.isdecimal()`，见 2.8。
 - 跨语言传输结构化数据可用 `json.dump/load`。`pickle` 能保存更多 Python 对象，反序列化可能执行代码，只加载可信来源的数据。
 
 ### 10.5　JSON 与逐行读取
 
-`json.dump/load` 面向文件对象，`json.dumps/loads` 在 Python 对象与 JSON 字符串之间转换。单个 JSON 文档用 `json.load(f)`。若每行都是独立的 JSON 对象（JSON Lines），应逐行解析。
+`json.dump/load` 处理文件对象，`json.dumps/loads` 处理字符串。单个文档用 `json.load(f)`，JSON Lines 逐行解析。
 
 ```python
 import json
@@ -1536,14 +1448,15 @@ stream = StringIO()
 for score in (0, 90):
     stream.write(json.dumps({"score": score}) + "\n")
 stream.seek(0)
-assert [json.loads(line)["score"] for line in stream] == [0, 90]
+scores = [json.loads(line)["score"] for line in stream]
+assert scores == [0, 90]
 ```
 
 每条记录单独占一行，便于追加。JSON 编码器会转义字符串内部的换行符。
 
 ### 10.6　分块复制二进制文件与随机定位
 
-旧课以音频文件演示复制。二进制模式不会进行字符解码和换行转换，适用于图片、音频、压缩包等。下面用包含非 UTF-8 字节的数据验证复制前后一致。
+二进制模式跳过解码和换行转换，适合复制图片或压缩包。
 
 ```python
 from pathlib import Path
@@ -1565,10 +1478,11 @@ with TemporaryDirectory() as folder:
     assert copied == 5 and src.read_bytes() == dst.read_bytes()
     with dst.open("rb") as f:
         f.seek(-2, 2)
-        assert f.tell() == 3 and f.read() == b"bc"
+        position, tail = f.tell(), f.read()
+        assert (position, tail) == (3, b"bc")
 ```
 
-`read(n)` 在文件末尾返回 `b""`。`xb` 在目标存在时抛 FileExistsError，避免意外覆盖。`seek(offset, whence)` 的第二个参数取 0、1、2 时分别从开头、当前位置、末尾算起。文本模式不支持任意非零相对偏移，不能照搬上例。只需要普通文件复制时可用 `shutil.copyfile`，注意它可能覆盖现有目标。
+`xb` 拒绝覆盖已有文件。二进制流的 `seek(offset, whence)` 从开头（0）、当前位置（1）或末尾（2）计算偏移。文本流不支持任意非零相对偏移。
 
 ### 10.7　目录与文件操作对照
 
@@ -1586,55 +1500,33 @@ with TemporaryDirectory() as folder:
 |---|---|
 | `ValueError: I/O operation on closed file` | 在 with 内 `return (line.strip() for line in f)`，真正迭代时文件已关闭。让调用方在 with 内消费，或用下方写法 |
 | 处理失败后原文件变空 | `open(path, "w")` 打开时立即截断。更新重要文件时先在同目录写临时文件，完成校验并关闭后再用 `os.replace` 替换 |
-| 拼接后根目录消失 | `root / child` 遇到绝对子路径时可能丢弃前面的路径。若约定输入是相对路径，先检查 `child.is_absolute()`，另行处理 `..` |
+| 拼接后根目录消失 | 绝对路径会覆盖原路径。Windows 的 `\temp` 还能保留盘符并重置目录。若限定在根目录内，先解析路径再用 `candidate.relative_to(root)` 检查归属，不能只靠 `is_absolute()` |
 | 读完 JSON 后数字键查不到 | JSON 对象的键是字符串。`{1: "甲"}` 序列化再读回会得到 `{"1": "甲"}`，应统一键的类型 |
 
-**流式读取技巧**　让生成器在 with 内逐条 yield。每次取值时文件仍处于打开状态。下面用内存流验证提前停止时也能关闭资源。
+**谁打开，谁关闭。** 生成器第一次取值才执行函数体。如果流已经打开，把关闭逻辑放在尚未启动的生成器内部，即使调用生成器的 close 也不会执行该逻辑。让外层 with 管理生命周期，生成器只负责转换。
 
 ```python
-from contextlib import closing
 from io import StringIO
 
 def nonblank(stream):
-    with stream:
-        for line in stream:
-            if text := line.strip():
-                yield text
+    for line in stream:
+        if text := line.strip():
+            yield text
 
-source = StringIO("\n甲\n乙\n")
-with closing(nonblank(source)) as rows:
-    assert next(rows) == "甲"
-    assert not source.closed
+with StringIO("\n甲\n乙\n") as source:
+    rows = nonblank(source)
+    first = next(rows)             # 只取首项即停止
+    assert first == "甲"
 assert source.closed
 ```
 
-这里约定生成器开始迭代后接管流的关闭。若文件由调用方管理，更简单的方式是在外层 `with open(...) as f:` 内完成遍历，处理函数只负责转换每一行。
-
 ## 11　面向对象 ｜ 从数据类到行为协议
 
-**类**定义一组对象共有的行为，**实例**是调用类得到的具体对象。**属性**是通过点号访问的名字，**方法**是绑定到实例或类的可调用行为。用成绩记录举例，Grade 表示类，小林的成绩是一个实例，score 保存分数，describe 生成展示文本。
+类定义行为，实例持有具体状态。以 Grade 为例，score 保存分数，describe 生成展示文本。
 
 ### 11.1　实例、类属性与三种方法
 
-**基本语法**
-
-```text
-class 类名(父类):
-    类属性 = 初始值
-
-    def __init__(self, 参数):
-        self.实例属性 = 参数
-
-    def 方法名(self):
-        return self.实例属性
-
-对象 = 类名(实参)
-结果 = 对象.方法名()
-```
-
-不需要指定父类时可写 `class 类名:`。调用类时无需 Java 的 new。实例调用方法时，Python 自动传入接收者，所以定义时写 self，调用时省略。
-
-`__new__` 负责创建实例，`__init__` 初始化已有实例，后者必须返回 None。`obj.method(x)` 在普通实例方法下相当于 `Class.method(obj, x)`，显式的 self 对应 Java 的 this。
+`class 子类(父类):` 声明继承，可省略父类。调用 `类名(实参)` 时，`__new__` 创建实例，`__init__` 初始化并返回 None。普通实例方法 `obj.method(x)` 相当于 `type(obj).method(obj, x)`，其中 self 类似 Java 的 this。
 
 **案例 · 把成绩行映射成对象**。`dataclass` 可生成初始化、展示和值比较方法，适合承载数据。与 Java record 对照时注意默认仍可修改，下面显式使用 `frozen=True` 限制字段重新赋值。
 
@@ -1679,13 +1571,13 @@ assert g.passed and g.describe() == "小林 090"
 | `@staticmethod` | 无 | 只在概念上归属于该类的工具函数，也可放在模块级 |
 | `@property` | 读取时传 self | 把廉价的计算结果暴露成属性，用 `g.passed` 读取。需要受控写入可配 `@属性名.setter` |
 
-普通实例常有 `__dict__`，可以动态加属性。`slots=True` 在此例中限制实例属性并省去实例字典。`frozen=True` 只提供浅层约束，字段指向的列表仍可能被修改。`ClassVar` 让 dataclass 把及格线排除在实例字段之外。
+普通实例通常有 `__dict__`。此处 `slots=True` 限制属性并省去实例字典。`ClassVar` 将及格线排除在实例字段之外。冻结的边界见 11.8。
 
 ### 11.2　类属性的共享与封装
 
-**封装**把状态和校验规则放在一起。`@property` 允许调用方按属性名读取计算结果。只定义 getter 时，给该属性赋值会抛 AttributeError。需要受控写入时，见 11.3 的年龄校验。
+封装把状态与校验规则放在一起。只定义 getter 时属性只读，受控写入见 11.3 的年龄校验。
 
-普通类上写 `records = []` 会让多个实例共享同一列表。通过实例调用 `self.records.append(x)` 修改共享列表，而一般情况下 `self.records = []` 会创建同名实例属性，遮住类属性。每个实例独有的数据应在 `__init__` 中创建，或使用默认工厂。
+类属性 `records = []` 由实例共享。`self.records.append(x)` 修改共享列表，`self.records = []` 通常会创建同名实例属性。独立容器用默认工厂。
 
 ```python
 from dataclasses import dataclass, field
@@ -1735,7 +1627,7 @@ class Student(Person):
         super().__init__(name, age)
         self.school = school
 
-    def label(self):
+    def label(self) -> str:
         return f"{super().label()}，{self.school}"
 
 student = Student("小林", 18, "一中")
@@ -1752,35 +1644,31 @@ else:
 
 `issubclass(子类, 父类)` 问两个类的继承关系，`isinstance(实例, 类)` 问实例能否归属该类型。
 
-子类用 `class Child(Parent):` 声明。子类自己定义初始化逻辑时，若需要父类初始化，应显式调用 `super().__init__(...)`。多继承下 `super()` 沿方法解析顺序继续查找，可用 `Child.__mro__` 查看顺序。
+子类定义自己的初始化方法时，按需用 `super().__init__(...)` 完成父类初始化。多继承的调用顺序见 11.6。
 
-下面的两个类没有共同的业务父类。`Protocol` 让 IDE 可以检查它们是否提供 `speak()`，类无需显式声明 implements。
+`Protocol` 让类型检查器按方法签名判断兼容性。把下面的接口单独放在调用方，前面的 Student 无需显式声明 implements 就能满足要求。
 
 ```python
 from typing import Protocol
 
-class Speaker(Protocol):
-    def speak(self) -> str: ...
+class Labeled(Protocol):
+    def label(self) -> str: ...
 
-class Dog:
-    def speak(self) -> str:
-        return "汪"
+def render(obj: Labeled) -> str:
+    return f"[{obj.label()}]"
 
-class Alien:
-    def speak(self) -> str:
-        return "你好，地球"
+class Tag:
+    def label(self) -> str:
+        return "待处理"
 
-def greet(obj: Speaker) -> str:
-    return obj.speak()
-
-assert [greet(x) for x in (Dog(), Alien())] == ["汪", "你好，地球"]
+assert render(Tag()) == "[待处理]"
 ```
 
-只要求某种行为时可用结构化类型 Protocol。若要共享实现并在实例化时强制子类实现抽象方法，可用 `abc.ABC` 和 `@abstractmethod`。普通方法里单写 `raise NotImplementedError` 只会在调用到该方法时失败。
+Protocol 支持结构化类型检查。需要强制实现抽象方法时用 ABC 和 abstractmethod。仅在方法里抛 NotImplementedError 无法阻止实例化。
 
 ### 11.4　魔法方法速查
 
-**魔法方法**是 Python 为语言操作约定的特殊方法，名称两侧各有两个下划线。类实现这些方法后，调用方就能通过内置函数、运算符或语句使用对象。例如第 11.2 节的 GradeBook 实现了 `__iter__`，所以 `sum(a)` 可以逐个取得分数。日常调用优先写 `len(a)`，把具体细节留给类实现。
+魔法方法把对象接入语言协议。例如 11.2 的 GradeBook 实现 `__iter__`，因此 `sum(a)` 可直接遍历分数。
 
 | 使用方写法 | 对象提供的协议 |
 |---|---|
@@ -1792,7 +1680,7 @@ assert [greet(x) for x in (Dog(), Alien())] == ["汪", "你好，地球"]
 
 ### 11.5　可调用对象与策略模式
 
-Java 中常把不同算法抽象成策略接口。Python 可以直接传函数，也可以让对象实现 `__call__`，将配置保存在实例上。下面两种策略都符合 `Callable[[int], int]`，即接收一个整数并返回一个整数。
+单操作策略可直接传函数，也可用 `__call__` 让实例携带配置。`Callable[[int], int]` 表示接收并返回整数。
 
 ```python
 from collections.abc import Callable
@@ -1847,7 +1735,7 @@ assert D().steps() == ["B", "C", "A"]
 
 ### 11.7　对象生命周期、垃圾回收与特殊方法
 
-**引用**决定对象能否继续被访问。重新赋值、`del`、函数返回都可能减少引用，其他名字、容器或闭包仍可能持有对象。CPython 通常通过引用计数回收对象，并由循环垃圾收集器处理部分引用环。Java 与 Python 都应把资源释放写在明确的生命周期中。
+容器和闭包都能延长对象寿命。CPython 通常采用引用计数，并辅以循环垃圾收集器。
 
 ```python
 import gc
@@ -1891,9 +1779,9 @@ assert p == Point(4, 6)
 assert str(p) == "(4, 6)" and repr(p) == "Point(x=4, y=6)"
 ```
 
-`str` 面向用户，repr 保留便于调试的类名和字段。其他常见配对包括减法 `__sub__`、乘法 `__mul__`、矩阵乘法 `__matmul__`、小于 `__lt__`。仅当运算对业务对象有明确含义时再实现。
+str 用于展示，repr 用于调试。减法、乘法、矩阵乘法分别对应 `__sub__`、`__mul__`、`__matmul__`。
 
-**自定义真值**　执行 `if obj:` 时，优先调用 `__bool__`，其次尝试 `__len__`，两者都没有时对象通常为真。旧课让人员对象用年龄决定真值，容易让调用方混淆“有这个人”和“满足年龄条件”。此类业务规则更适合写成 `person.age >= 18` 或名为 `is_adult` 的属性。若只是按年龄排序，用 `sorted(people, key=lambda p: p.age)` 就能避免把某一种排序标准固定到类上。
+真值判断优先用 `__bool__`，其次是 `__len__`，都没有则通常为真。成年判断用 `person.age >= 18` 更直观。
 
 ### 11.8　对象设计 · 类型标注、值相等与可变状态
 
@@ -1904,20 +1792,13 @@ assert str(p) == "(4, 6)" and repr(p) == "Point(x=4, y=6)"
 | 实现 `__eq__` 后对象自然能作为字典键 | 自定义值相等却未定义合适的哈希时，实例通常不可哈希。按稳定的业务 ID 建索引更直接 |
 | `self.count += 1` 会修改普通整数类属性 | 从类上读取初始值后，会写入同名实例属性。按具体类统计用 `cls.count += 1`，多个子类共用一个计数时要明确写入哪个类 |
 
-**调试属性来源**　对有实例字典的普通对象，可比较 `vars(obj)` 和 `vars(type(obj))`，定位实例上是否有同名属性。使用 slots 且没有 `__dict__` 的实例不支持 `vars(obj)`。
+比较 `vars(obj)` 与 `vars(type(obj))` 可排查属性遮蔽。没有实例字典时不能用 `vars(obj)`。
+
+<a id="app-a"></a>
 
 ## 附录 A　常用模板 ｜ 复制后可独立运行
 
-每个代码块都带齐导入和用例。复制到项目时保留函数或类，把示例输入换成实际参数。A.1 可以保存为脚本，A.6 可以保存为测试文件。文件读写示例只在临时目录中创建测试数据。
-
-| 想完成的任务 | 模板入口 | 可以替换的部分 |
-|---|---|---|
-| 写带参数的命令行脚本 | A.1 · `main` | 参数类型、业务逻辑和退出码 |
-| 统一记录函数耗时和失败信息 | A.2 · `timed` | 日志级别和输出格式 |
-| 加载 JSON 配置并校验 | A.3 · `load_config` | 必填字段、默认值和取值范围 |
-| 把流式输入切成小批 | A.4 · `batches` | 批大小和每批处理逻辑 |
-| 遍历目录并筛选文件 | A.5 · `find_files` | 根目录、匹配模式和排除规则 |
-| 编写回归测试 | A.6 · `ScoreTests` | 被测函数、样例表和预期异常 |
+A.1 脚本入口 · A.2 日志计时 · A.3 配置校验 · A.4 分批处理 · A.5 目录扫描 · A.6 单元测试
 
 ### A.1　脚本入口、命令行参数与退出码
 
@@ -1943,11 +1824,11 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-`parse_args(None)` 从命令行读取参数，测试时可直接调用 `main(["60", "90", "--limit", "80"])`。正常退出码为 0，本例业务校验失败返回 1，argparse 遇到无法转换的参数时默认退出码为 2。仅在脚本入口退出进程，便于其他模块导入函数。
+`main(None)` 读取命令行，测试可传字符串列表。成功返回 0，业务校验失败返回 1，argparse 参数错误默认退出码为 2。
 
 ### A.2　日志与同步函数计时装饰器
 
-`logging.getLogger(__name__)` 按模块命名日志记录器。`perf_counter` 用于测量时间间隔。`logger.exception` 在异常处理块里记录堆栈，再用 raise 让调用方决定如何恢复。
+用 `perf_counter` 测耗时，异常分支记录堆栈后重抛。装饰器原理见 8.5。
 
 ```python
 import logging
@@ -2035,7 +1916,7 @@ assert list(batches([], 2)) == []
 assert list(batches((i * i for i in range(4)), 2)) == [[0, 1], [4, 9]]
 ```
 
-实际使用写 `for chunk in batches(source, 500):`，每轮处理完即释放对该批的引用。示例的 `list(...)` 仅用于核对结果。生成器里的参数校验在首次迭代时发生。若把 `iter(source)` 移到循环内部，对列表会反复拿到第一批。
+内存优势来自按需取数。若调用方不积攒历史批次，额外空间通常随批大小增长。循环变量在非空循环结束后仍引用末批。校验在首次迭代时执行，`iter(source)` 必须放在循环外，避免重复读取首批。
 
 ### A.5　递归扫描目录并排除无关文件
 
@@ -2067,9 +1948,11 @@ with TemporaryDirectory() as folder:
 
 返回相对路径后，用 `root / relative` 打开文件。这里过滤的是匹配结果，rglob 仍可能遍历排除目录。大型仓库可用 `os.walk` 并原地修改 `dirs[:]` 来提前剪枝。
 
+<a id="score-tests"></a>
+
 ### A.6　标准库单元测试与异常断言
 
-保存为 `test_score.py`，在所在目录运行 `python -m unittest -v test_score`。`TestCase` 类似 JUnit 测试类，`subTest` 让一组输入分别报告失败，`assertRaises` 检查预期异常。
+保存为 test_score.py，执行 `python -m unittest -v test_score`。`subTest` 分开报告各组输入的失败。
 
 ```python
 import unittest
@@ -2100,7 +1983,451 @@ if __name__ == "__main__":
     unittest.main()
 ```
 
-将业务函数移入模块后，测试文件可以改用 `from scores import parse_score`，前提是已在 scores.py 中定义该函数。`unittest` 的断言方法在优化模式下也能工作。
+真实项目把被测函数改为从业务模块导入。unittest 的断言方法在优化模式下仍然执行。
+
+<a id="app-b"></a>
+
+## 附录 B　常用 API 速查
+
+按任务选入口。字符串与切片见 2.4～2.5，容器增删改查见 6.2～6.3，文件模式见 10.1。表中省略导入语句。
+
+### B.1　文本、时间与数据转换
+
+| 任务 | 常用写法 | 返回值或边界 |
+|---|---|---|
+| 解析、格式化日期 | `datetime.strptime("2025-03-01", "%Y-%m-%d")`、`dt.strftime("%Y%m%d")` | 前者返回 datetime，后者返回字符串。`%m` 是月，`%M` 是分钟 |
+| 处理带时区时间 | `datetime.now(timezone.utc)`、`dt.astimezone(timezone.utc)` | 第二种写法用于转换已有时间，建议传入带时区的 dt。`delta.total_seconds()` 返回含天数的总秒数 |
+| 提取或替换文本 | `re.findall(r"[0-9]+", text)`、`re.sub(r"\s+", " ", text)` | 前者返回匹配列表，后者返回新字符串。重复使用的模式可先 `re.compile(...)` |
+| 读取命名捕获组 | `m = re.fullmatch(r"ID-(?P<num>[0-9]+)", text)` | 匹配失败返回 None，成功后用 `m["num"]` 取字符串 |
+| 序列化数据类 | `json.dumps(asdict(obj), ensure_ascii=False, allow_nan=False)` | `asdict` 来自 dataclasses。日期字段需先转成 ISO 字符串，避免无差别使用 `default=str` |
+| 描述字典结构 | `User = TypedDict("User", {"id": int, "name": str})` | `typing.TypedDict` 供静态检查，外部输入仍需运行时校验 |
+
+### B.2　集合、迭代与工程工具
+
+| 任务 | 常用写法 | 使用要点 |
+|---|---|---|
+| 频次排行、分组、滑动窗口 | `Counter(xs).most_common(3)`、`defaultdict(list)`、`deque(maxlen=10)` | 有容量上限的 deque 从右追加时会自动淘汰最左项 |
+| 合并与组合 | `chain.from_iterable(rows)`、`product(colors, sizes)` | itertools 提供的迭代器，分别展开一层、生成笛卡尔积 |
+| 按连续键分组 | `groupby(rows, key=key_fn)` | 每组返回键和共享底层输入的迭代器。进入下一组前先消费当前组 |
+| 固定参数、复用结果 | `partial(int, base=16)`、`lru_cache(maxsize=128)` | functools 中前者生成新调用方式，后者缓存返回对象，见 8.10 |
+| 搜索与复制文件 | `root.rglob("*.csv")`、`shutil.copy2(src, dst)` | copy2 尽量保留元数据，可能覆盖目标。筛选目录见 A.5 |
+| 移动与打包 | `shutil.move(src, dst)`、`shutil.make_archive("backup", "zip", root_dir=src)` | 目标是已有目录时 move 会移入其中。压缩包放在源目录之外 |
+| 按大小滚动日志 | `RotatingFileHandler("app.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8")` | 从 logging.handlers 导入，在入口给记录器添加一次，避免重复输出 |
+| HTTP 请求与数据库 | `urlopen(req, timeout=5)`、`con.execute(sql, params)` | 标准库示例见 E.1、E.2 |
+
+<a id="app-c"></a>
+
+## 附录 C　常见误区与排错速查
+
+### C.1　开发中常见的 12 个误区
+
+| 常见错误理解 | 正确理解与推荐写法 | 详见 |
+|---|---|---|
+| `xs.sort()` 返回排序后的列表 | 原地排序并返回 `None`。需要新列表用 `sorted(xs)` | 6.5 |
+| `d.update(other)` 返回合并后的字典 | 原地更新并返回 `None`。需要新字典用 `{**d, **other}`，同名键取后者 | 6.3 |
+| `a = b = []` 创建两个列表 | 两个名字指向同一个列表。需要独立列表用 `a, b = [], []` | 2.1 |
+| `xs * 3` 会复制列表里的每个对象 | 新列表重复的是元素引用。创建独立行用 `[[] for _ in range(3)]` | 6.6 |
+| `if obj` 等同于 `if obj is not None` | 前者判断真值，`0`、`False`、空容器也会被跳过。只排除空值时显式判断 `is not None` | 3.4、4.4 |
+| `except Exception` 能捕获所有异常 | `KeyboardInterrupt`、`SystemExit` 等不属于 `Exception`。优先捕获能处理的具体异常 | 7.2 |
+| 正则表达式的 `\d` 只匹配 0～9 | Python 的 str 模式默认也匹配其他 Unicode 十进制数字。只接受 ASCII 数字用 `[0-9]` 或 `re.ASCII` | B.1 |
+| `datetime.now()` 自动携带本地时区信息 | 默认返回不带时区信息的本地时间。获取带时区的 UTC 时间用 `datetime.now(timezone.utc)` | B.1 |
+| 写成 `async def` 就能让同步调用异步执行 | 同步阻塞调用仍会阻塞事件循环。阻塞式 I/O 可用 `await asyncio.to_thread(fn, arg)` | E.4 |
+| `requests` 默认设置了请求超时 | 默认不设超时。`timeout=(3, 5)` 分别限制连接和读取等待，不代表整个请求限时 8 秒 | E.1 |
+| 退出 `with` 会关闭所有资源 | 退出行为由 `__exit__` 决定。文件会关闭，SQLite 的 `with con` 管理事务，连接需另行关闭 | 10.3、E.2 |
+| `pip install` 一定安装到当前项目环境 | 取决于调用的 pip。用目标解释器执行 `python -m pip install 包名`，并核对 `sys.executable` | 1.2、1.6 |
+
+### C.2　按症状排查
+
+| 症状 | 优先检查 | 验证方法 |
+|---|---|---|
+| `round(2.5)` 得 2 | 中点取偶，Java 的 `Math.round(2.5)` 得 3 | 金额用 Decimal，见 2.3 |
+| 文件名删完后缀后少了字符 | `strip` 系列按字符集合裁剪 | 用 `"class.csv"` 验证 `removesuffix`，见 2.8 |
+| 开关明明写了 false 却启用 | 非空字符串的真值为真 | 测试 `"0"`、`"false"` 和非法文本，见 2.8 |
+| 零值被默认值覆盖 | `or` 同时处理所有假值 | 分别测试缺键、None、0，见 4.4 |
+| 第二遍遍历为空 | map、filter 和生成器都可能已耗尽，range 可重复遍历 | 看 `iter(xs) is xs` 是否成立，见 5.3～5.4 |
+| 同一个键被分成两组 | itertools.groupby 只合并相邻项 | 用 A、B、A 测试。全局分组可用 6.5 的 defaultdict，或先按相同键排序 |
+| 同名函数“重载”后旧调用失效 | 后一次 def 覆盖同名绑定 | 用默认参数或不同函数名。`typing.overload` 只描述静态签名，见 8.1 |
+| 不同请求互相影响 | 默认容器、闭包或缓存对象被共享 | 连续调用两次并修改第一次结果，见 8.1、8.3、8.10 |
+| Mock 没生效 | 替换了定义位置，调用处仍持有旧引用 | 检查导入语句与默认参数，见 9.6 |
+| 文件读取时报已关闭 | 延迟迭代发生在 with 退出后 | 分别测试完整读取与只取第一项，见 10.8 |
+| 子类调用了意外的方法 | super 沿实际类型的 MRO 前进 | 查看 `type(obj).__mro__`，见 11.6 |
+| 共享计数偶尔不准 | 多步更新缺少同步 | 见 E.3 |
+| 调用协程函数后没有结果 | 只创建了协程对象，尚未调度 | 检查是否用了 `await` 或 `asyncio.create_task`，见 E.4 |
+
+<a id="app-d"></a>
+
+## 附录 D　Java 常用写法对照
+
+| Java 中的意图 | Python 写法 | 迁移时留意 |
+|---|---|---|
+| `Objects.equals(a, b)` | `a == b` | 身份判断用 `is`，主要用于 None 或哨兵对象 |
+| `Optional.ofNullable(x).orElse(v)` | `v if x is None else x` | Python 只计算选中的分支，Java 的 orElse 实参会预先求值 |
+| `map.getOrDefault(k, v)` | `d.get(k, v)` | 缺键才回退，已有 None 原样返回。昂贵默认值见 6.8 |
+| `computeIfAbsent` 后追加 | `groups = defaultdict(list)`，再写 `groups[k].append(x)` | 只在缺键时调用工厂，已有 None 不会被替换 |
+| Stream 过滤、映射、收集 | `[f(x) for x in xs if ok(x)]` | 只需逐项消费时用生成器表达式 |
+| `Comparator.comparing(...).thenComparing(...)` | `sorted(rows, key=lambda r: (r.team, r.name))` | 元组逐项比较，同键顺序稳定 |
+| `String.join(",", parts)` | `",".join(parts)` | 连接整数可写 `",".join(map(str, ids))` |
+| `try-with-resources` | `with open(...) as f:` | 对象要支持上下文管理协议，单有 close 方法可用 closing |
+| record 与接口 | `@dataclass(frozen=True)`、`Protocol` | 前者浅冻结，后者按结构检查，见 11.1、11.3 |
+| JDBC PreparedStatement | `con.execute("… WHERE id = ?", (uid,))` | 占位符风格取决于驱动，单元素元组保留逗号 |
+| ExecutorService 提交一批任务 | `ThreadPoolExecutor.map(fn, items)` | 按输入顺序取结果，按完成顺序处理可用 as_completed |
+
+<a id="app-e"></a>
+
+## 附录 E　项目案例 ｜ 数据采集、后端服务与自动化
+
+九个示例均可独立运行，默认无需外部服务。按用途查找案例和 API 见 [1.7 节](#python-uses)，脚本模板见附录 A。
+
+### E.1　HTTP 客户端 · 请求参数、超时与错误分类
+
+把发送请求的函数作为参数，生产调用默认用 urlopen，测试传入模拟对象。HTTP 状态错误、连接问题和响应内容错误分别处理，避免将服务故障当成空数据。
+
+```python
+import json
+from io import BytesIO
+from unittest.mock import Mock
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+def get_users(base_url, team, *, send=urlopen):
+    url = base_url.rstrip("/") + "/users?" + urlencode({"team": team})
+    req = Request(url, headers={"Accept": "application/json"})
+    try:
+        with send(req, timeout=5) as response:
+            data = json.load(response)
+    except HTTPError as exc:                # HTTPError 是 URLError 的子类
+        exc.close()
+        raise RuntimeError(f"HTTP {exc.code}") from exc
+    except (URLError, TimeoutError) as exc:
+        raise ConnectionError("请求未完成") from exc
+    if not isinstance(data, list):
+        raise ValueError("预期返回用户列表")
+    return data
+
+base = "https://example.invalid"
+send = Mock(return_value=BytesIO(b'[{"id": 7}]'))
+users = get_users(base, "A&B", send=send)
+assert users == [{"id": 7}]
+req = send.call_args.args[0]
+assert req.full_url.endswith("?team=A%26B") and send.call_args.kwargs["timeout"] == 5
+
+for error, expected in [(TimeoutError(), ConnectionError),
+                        (HTTPError(base, 503, "Unavailable", {}, None), RuntimeError)]:
+    try:
+        get_users(base, "A", send=Mock(side_effect=error))
+    except expected as exc:
+        assert exc.__cause__ is error
+    else:
+        raise AssertionError("请求失败应向调用方报告")
+```
+
+JSON 格式损坏时让 `json.JSONDecodeError` 继续传播。`timeout` 用于阻塞操作，不能保证整个请求在 5 秒内完成。实际服务还需按接口约定校验列表元素。
+
+第三方 requests 默认不设超时。GET 用 `requests.get(url, params=params, timeout=(3, 5))`，POST 用 `requests.post(url, json=data, timeout=(3, 5))`。分别限制连接和读取等待。先 `resp.raise_for_status()`，确认有 JSON 内容后再 `resp.json()`。
+
+### E.2　SQLite · 参数化查询和事务回滚
+
+例子把两条新增放在同一事务中。第二条触发唯一约束时，第一条也应回滚。异常要在事务块外捕获，让上下文管理器看到失败。
+
+```python
+import sqlite3
+from contextlib import closing
+
+with closing(sqlite3.connect(":memory:")) as con:
+    con.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT UNIQUE)")
+    with con:
+        con.execute("INSERT INTO users VALUES (?, ?)", (1, "小林"))
+    try:
+        with con:
+            con.executemany("INSERT INTO users VALUES (?, ?)", [(2, "小陈"), (3, "小林")])
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("重复姓名应触发唯一约束")
+
+    ids = con.execute("SELECT id FROM users").fetchall()
+    assert ids == [(1,)]
+    with con:
+        con.execute("UPDATE users SET name = ? WHERE id = ?", ("小周", 1))
+        row = con.execute("SELECT name FROM users WHERE id = ?", (1,)).fetchone()
+        assert row == ("小周",)
+        con.execute("DELETE FROM users WHERE id = ?", (1,))
+    remaining = con.execute("SELECT id FROM users").fetchone()
+    assert remaining is None
+```
+
+默认事务设置下，内层 `with con` 负责提交或回滚，外层 closing 负责关闭连接。问号绑定数据值，表名、列名等 SQL 结构应从预先定义的选项中选择。
+
+<a id="file-pool"></a>
+
+### E.3　线程池 · 并行读取，再统一汇总
+
+工作线程独立读取文件，调用线程汇总结果。
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+def count_lines(path):
+    with path.open(encoding="utf-8") as f:
+        return sum(1 for _ in f)
+
+with TemporaryDirectory() as folder:
+    files = [Path(folder) / name for name in ("a.txt", "b.txt")]
+    files[0].write_text("甲\n乙\n", encoding="utf-8")
+    files[1].write_text("丙\n", encoding="utf-8")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        counts = list(pool.map(count_lines, files))
+    assert counts == [2, 1] and sum(counts) == 3
+```
+
+在启用 GIL 的 CPython 中，线程仍可能在读取与写回之间交替执行。优先像上例一样返回独立结果，再统一汇总。若必须共享更新，所有写入者应用同一把锁保护整个读改写过程。`pool.map` 在取结果时传播任务异常。
+
+### E.4　异步调用 · 创建协程、调度与等待
+
+调用 `async def` 函数得到协程对象。`await` 等待执行结果，`asyncio.gather` 可并发调度多个协程并按传入顺序返回结果。
+
+```python
+import asyncio
+
+async def fetch(uid):
+    await asyncio.sleep(0)      # 模拟异步操作让出执行权
+    return {"id": uid}
+
+async def main():
+    rows = await asyncio.gather(fetch(2), fetch(1))
+    return [row["id"] for row in rows]
+
+if __name__ == "__main__":
+    result = asyncio.run(main())
+    assert result == [2, 1]
+```
+
+脚本入口用 `asyncio.run(main())`。已有事件循环且支持顶层 await 的 Notebook 用 `await main()`。`async def` 不会把同步调用变成异步。模拟等待用 `await asyncio.sleep(1)`，阻塞式 I/O 可交给 `await asyncio.to_thread(fn, arg)`。
+
+<a id="crawler"></a>
+
+### E.5　爬虫实战 · 采集分页文章并导出 CSV
+
+优先使用获准调用的 JSON 接口（E.1）。静态网页可交给 HTMLParser，它不会执行 JavaScript。下面只请求列表页，提取 `a.post` 的标题与链接，跨页去重后写入 CSV。默认用两页本地 HTML 测试。
+
+```python
+import csv
+from html.parser import HTMLParser
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import sleep
+from urllib.parse import urldefrag, urlencode, urljoin, urlsplit
+from urllib.request import Request, urlopen
+
+def fetch(url):
+    req = Request(url, headers={"User-Agent": "ArticleIndex/1.0"})
+    with urlopen(req, timeout=5) as response:
+        encoding = response.headers.get_content_charset() or "utf-8"
+        return response.read().decode(encoding)
+
+class ArticleParser(HTMLParser):
+    def __init__(self, page, articles):
+        super().__init__()
+        self.page, self.articles = page, articles
+        self.href = None
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            attr = dict(attrs)
+            classes = (attr.get("class") or "").split()
+            self.href = attr.get("href") if "post" in classes else None
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.href:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag != "a" or not self.href:
+            return
+        url = urldefrag(urljoin(self.page, self.href)).url
+        title = " ".join("".join(self.parts).split())
+        if title and urlsplit(url)[:2] == urlsplit(self.page)[:2]:
+            self.articles.setdefault(url, title)
+        self.href = None
+
+def crawl(list_url, pages, output, *, get=fetch, delay=1.0):
+    articles = {}
+    for number in range(1, pages + 1):
+        if number > 1:
+            sleep(delay)
+        page = list_url + "?" + urlencode({"page": number})
+        parser = ArticleParser(page, articles)
+        parser.feed(get(page))
+        parser.close()
+    with output.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["标题", "链接"])
+        writer.writerows((title, url) for url, title in articles.items())
+    return len(articles)
+
+base = "https://example.invalid/news/"
+pages = {
+    base + "?page=1": """
+        <a class="post hot" href="a">Python <b>入门</b></a>
+        <a href="/login">登录</a>""",
+    base + "?page=2": """
+        <a class="post" href="/news/a#top">重复文章</a>
+        <a class="post" href="/news/b">CSV, JSON &amp; XML</a>
+        <a class="post" href="https://other.invalid/x">站外链接</a>"""
+}
+with TemporaryDirectory() as folder:
+    output = Path(folder) / "articles.csv"
+    count = crawl(base, 2, output, get=pages.__getitem__, delay=0)
+    with output.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.reader(f))
+    assert count == 2
+    assert rows == [["标题", "链接"], ["Python 入门", base + "a"],
+                    ["CSV, JSON & XML", base + "b"]]
+```
+
+**如何换成实际页面**
+
+1. 选择允许采集的公开页面，确认站点使用条款、robots.txt 和频率限制。把 `base` 换成不带查询串的列表地址，按实际页面修改 `page` 参数名和 `post` 类名。
+2. 在临时目录代码块外调用 `crawl(base, 2, Path("articles.csv"), delay=2)`。省略 get 即使用真实请求，结果写入当前工作目录，已有同名文件会被覆盖。延迟按站点要求设置。
+3. 先跑一页，核对标题、链接和条数。示例假设页面不重定向、链接相对当前页解析。若返回登录页、验证码、403 或 429，应停止采集并检查授权与访问频率。
+
+`urljoin` 可改变域名，示例只收录协议和网络位置一致的结果。去掉页内锚点，保留可能区分文章的查询串。
+
+<a id="office-zip"></a>
+
+### E.6　自动化办公 · 按月打包部门报表
+
+按 `部门/月份.csv` 存放报表。打包时保留部门目录，避免财务和销售的同名文件在解压时互相覆盖。
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile, ZIP_DEFLATED
+
+def archive(root, month):
+    target = root / f"{month}.zip"
+    files = sorted(p for p in root.glob(f"*/{month}.csv") if p.is_file())
+    if not files:
+        raise FileNotFoundError(f"{month} 没有报表")
+    with ZipFile(target, "x", compression=ZIP_DEFLATED) as z:
+        for path in files:
+            z.write(path, arcname=path.relative_to(root))
+    return target
+
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    for dept in ("财务", "销售"):
+        (root / dept).mkdir()
+        (root / dept / "2025-03.csv").write_text("金额\n100", encoding="utf-8")
+    with ZipFile(archive(root, "2025-03")) as z:
+        assert set(z.namelist()) == {"财务/2025-03.csv", "销售/2025-03.csv"}
+```
+
+实际使用时传入报表根目录和月份。`"x"` 表示只新建，重复归档会抛 FileExistsError，避免覆盖旧包。
+
+<a id="order-api"></a>
+
+### E.7　后端服务 · 查询订单状态
+
+WSGI 应用先匹配路径，再检查方法，最后查订单。未知路径或订单返回 404，方法不支持时返回 405 和 Allow。
+
+```python
+import json
+from unittest.mock import Mock
+
+orders = {"A01": "已发货"}
+
+def app(environ, start_response):
+    parts = environ.get("PATH_INFO", "").split("/")
+    if len(parts) != 3 or parts[:2] != ["", "orders"] or not parts[2]:
+        start_response("404 Not Found", [])
+        return [b""]
+    if environ.get("REQUEST_METHOD") != "GET":
+        start_response("405 Method Not Allowed", [("Allow", "GET")])
+        return [b""]
+    key = parts[2]
+    if key in orders:
+        status, data = "200 OK", {"id": key, "status": orders[key]}
+    else:
+        status, data = "404 Not Found", {"error": "未找到订单"}
+    start_response(status, [("Content-Type", "application/json")])
+    return [json.dumps(data, ensure_ascii=False).encode("utf-8")]
+
+for method, path, expected in [
+    ("POST", "/unknown", 404), ("POST", "/orders/A01", 405),
+    ("GET", "/orders/X", 404), ("GET", "/orders/A01", 200),
+]:
+    reply = Mock()
+    body = b"".join(app({"REQUEST_METHOD": method, "PATH_INFO": path}, reply))
+    status, headers = reply.call_args.args
+    assert int(status.split()[0]) == expected
+    if expected == 405:
+        assert dict(headers)["Allow"] == "GET"
+    if expected == 200:
+        assert json.loads(body)["status"] == "已发货"
+
+```
+
+<a id="sales-chart"></a>
+
+### E.8　数据分析与可视化 · 每日销量趋势图
+
+假设每条记录代表售出一件商品。按日期汇总，补齐零销量日期，再把最大值缩放到 10 格，适合命令行日报。
+
+```python
+from collections import Counter
+from datetime import date, timedelta
+
+sales = Counter(["2025-03-01", "2025-03-01", "2025-03-03"])
+start = date(2025, 3, 1)
+days = [(start + timedelta(days=i)).isoformat() for i in range(3)]
+peak = max(sales[d] for d in days) or 1
+for day in days:
+    count = sales[day]
+    print(day, count, "█" * round(count * 10 / peak))
+```
+
+```text
+2025-03-01 2 ██████████
+2025-03-02 0
+2025-03-03 1 █████
+```
+
+`Counter` 对缺失日期返回 0。只有在确认数据采集完整时，才能把缺记录解释为零销量。整段时间都没有销量时，`or 1` 避免除零。
+
+<a id="image-classifier"></a>
+
+### E.9　图像处理与机器学习 · 灰度图块分类
+
+给扫描件预览图做亮度初筛。每个图块用二维灰度值表示，0 为黑、255 为白。先从标注样本计算各类的平均亮度，再把新图块分给亮度最接近的类别。
+
+```python
+from statistics import fmean
+
+def brightness(patch):
+    return fmean(pixel for row in patch for pixel in row)
+
+samples = {
+    "偏暗": [[[20, 40], [30, 30]], [[40, 60], [50, 50]]],
+    "明亮": [[[180, 200], [190, 190]], [[200, 220], [210, 210]]],
+}
+centers = {label: fmean(map(brightness, patches)) for label, patches in samples.items()}
+
+def predict(patch):
+    value = brightness(patch)
+    return min(centers, key=lambda label: abs(centers[label] - value))
+
+assert centers == {"偏暗": 40, "明亮": 200}
+assert predict([[25, 55], [35, 45]]) == "偏暗"
+assert predict([[225, 215], [185, 195]]) == "明亮"
+```
+
+实际图片可用 `cv2.imread(path, cv2.IMREAD_GRAYSCALE)` 读取并检查 None。均值无法区分亮度相同、纹理不同的图块。
 
 ## 复习自测 ｜ 能预测运行结果，再看答案
 
@@ -2113,10 +2440,10 @@ if __name__ == "__main__":
 <details>
 <summary>展开参考答案</summary>
 
-1. 先判断 `"score" in d`，存在时再用 `d["score"] is None`。若只想查一次，用 `missing = object()` 和 `d.get("score", missing)`，按身份判断。
-2. 每次都创建了新闭包。将工厂调用移到批次开始处，每个批次复用自己的函数。
-3. 检查 wrapper 是否写了 `return fn(*args, **kwargs)`，以及 finally 中是否有覆盖结果的 return。
-4. 输入可能是迭代器，第一次已经耗尽。像 CSV 案例那样在同一个循环内累计总和与数量。
-5. 导入会执行顶层语句。把读取动作放进入口函数，在 `__name__` 判断下调用，同时检查装饰器工厂和默认参数是否有副作用。
+1. 先用 `"score" in d` 判断键存在，再用 `is None` 区分显式空值与零，见 4.4。
+2. 每次都创建了新闭包。每个批次只创建一次，见 8.2。
+3. 检查内层 return 是否遗漏，以及 finally 是否覆盖结果，见 8.5。
+4. 迭代器已耗尽时，在一次遍历里同时累计总和与数量，见 10.4。
+5. 导入会执行顶层语句。用入口判断保护读取操作，见 9.2。
 
 </details>
